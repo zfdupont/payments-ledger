@@ -16,18 +16,14 @@ import (
 
 const apikeyUsage = "usage: ledger apikey create --client <id> | revoke <prefix> | list"
 
-// placeholderPepper is the value .env.example ships. A deployment that still
-// uses it has a pepper anyone can read, so key hashes would be unprotected.
-const placeholderPepper = "changeme"
-
 // apikey runs `ledger apikey ...` as the owner role. args excludes "apikey".
 func apikey(w io.Writer, args []string, getenv func(string) string) error {
 	if len(args) == 0 {
 		return errors.New(apikeyUsage)
 	}
 	pepper := getenv("API_KEY_PEPPER")
-	if pepper == "" || pepper == placeholderPepper {
-		return errors.New("API_KEY_PEPPER must be set to a secret value (not empty or " + placeholderPepper + ")")
+	if err := auth.CheckPepper(pepper); err != nil {
+		return err
 	}
 	adminURL := getenv("ADMIN_DATABASE_URL")
 	if adminURL == "" {
