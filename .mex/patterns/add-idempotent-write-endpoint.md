@@ -14,7 +14,7 @@ edges:
   - target: patterns/add-migration.md
     condition: when the endpoint needs new tables or constraints
 grounds_to: []
-last_updated: 2026-11-19
+last_updated: 2026-11-20
 mex:
   id: mx_01M7SQ8TRNA59FNBP896Y01227
   type: pattern
@@ -40,7 +40,7 @@ Load `context/architecture.md` (write path) and `context/conventions.md`. All le
 
 ## Steps
 1. Require the `Idempotency-Key` header; reject the request if it is missing.
-2. Authenticate (OAuth2 client credentials or API key) and scope the key to the client.
+2. Authentication is already applied: `api.New(db, authn)` wraps every request in the `Authenticator` (API key today). Register the route only through `Router.addWrite`, which reads the client id with `auth.ClientID` and scopes the key to it.
 3. In one Postgres transaction: insert-or-fetch the idempotency record; on a replay with the same request hash, return the stored response; with a different hash, return a conflict.
 4. Write balanced journal lines through the ledger service.
 5. Insert the outbox row describing the change.

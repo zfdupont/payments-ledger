@@ -18,13 +18,12 @@ import (
 )
 
 const (
-	keyTag       = "plk_"
-	prefixBytes  = 8
-	secretBytes  = 32
-	prefixLen    = len(keyTag) + prefixBytes*2
-	secretLen    = secretBytes * 2
-	fullKeyLen   = prefixLen + 1 + secretLen
-	separatorIdx = prefixLen
+	keyTag      = "plk_"
+	prefixBytes = 8
+	secretBytes = 32
+	prefixLen   = len(keyTag) + prefixBytes*2
+	secretLen   = secretBytes * 2
+	fullKeyLen  = prefixLen + 1 + secretLen
 )
 
 // newKey returns a fresh random key: the full key to show the owner once, its
@@ -45,7 +44,7 @@ func newKey(pepper []byte) (full, prefix string, hash []byte, err error) {
 // parseKey splits a presented key into prefix and secret. ok is false for
 // anything that is not exactly the format newKey produces.
 func parseKey(key string) (prefix, secret string, ok bool) {
-	if len(key) != fullKeyLen || !strings.HasPrefix(key, keyTag) || key[separatorIdx] != '_' {
+	if len(key) != fullKeyLen || !strings.HasPrefix(key, keyTag) || key[prefixLen] != '_' {
 		return "", "", false
 	}
 	prefix, secret = key[:prefixLen], key[prefixLen+1:]

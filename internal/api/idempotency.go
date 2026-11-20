@@ -173,8 +173,8 @@ func (r *Router) replayCommitted(ctx context.Context, w http.ResponseWriter, cli
 	writeRaw(w, status, stored)
 }
 
-// lookup finds the record for clientID and key. found is false when there is none. When
-// the stored hash differs from hash it returns errKeyReused.
+// lookup finds the record for clientID and key. found is false when there is
+// none. When the stored hash differs from hash it returns errKeyReused.
 func lookup(ctx context.Context, tx pgx.Tx, clientID, key string, hash []byte) (status int, body []byte, found bool, err error) {
 	var storedHash []byte
 	err = tx.QueryRow(ctx,

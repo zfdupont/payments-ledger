@@ -46,13 +46,14 @@ mex:
 ## Naming
 - Database tables and columns: snake_case (confirmed in `migrations/0001_ledger_core.up.sql`)
 - Money fields: `amount_minor` (int64) paired with `currency` (ISO 4217)
-- Go packages: binaries under `cmd/<name>` (currently `cmd/ledger`); internal code planned under `internal/<area>` (`internal/ledger` owns all ledger-table writes via `PostEntry`; `internal/api` holds the router, idempotency layer and handlers; `internal/migrate` wraps golang-migrate and the `ledger_svc` role; `internal/dbtest` gives DB tests a migrated throwaway schema)
+- Go packages: binaries under `cmd/<name>` (currently `cmd/ledger`); internal code planned under `internal/<area>` (`internal/ledger` owns all ledger-table writes via `PostEntry`; `internal/api` holds the router, idempotency layer and handlers; `internal/auth` owns API keys (key format and hashing, `Create`/`Revoke`/`List` for the owner CLI, the `X-API-Key` middleware and `auth.ClientID`); `internal/migrate` wraps golang-migrate and the `ledger_svc` role; `internal/dbtest` gives DB tests a migrated throwaway schema)
 
 ## Structure
 - Ledger table writes live only in the ledger service package; handlers never write ledger tables
+- `api_keys` is not a ledger table. It is written only through `internal/auth` run as the owner (`ledger apikey`); `ledger_app` and `ledger_svc` have SELECT only. Only a prefix and an HMAC-SHA256 hash are stored; never log or store a full key
 - Outbox rows are written in the same transaction as the ledger change they describe
 - Schema changes only through versioned migration files
-- Layout: `cmd/ledger` (entry point), `migrations/NNNN_<name>.up.sql` + `.down.sql` (ledger-table downs are documented no-ops), `migrations/embed.go` (embeds the SQL), `internal/migrate`, `internal/dbtest`, `internal/ledger` (DB tests; they connect through `internal/dbtest` with `ADMIN_DATABASE_URL`, falling back to `DATABASE_URL`, and skip when neither is set or reachable), `docker-compose.yml` at repo root
+- Layout: `cmd/ledger` (entry point), `migrations/NNNN_<name>.up.sql` + `.down.sql` (ledger-table downs are documented no-ops), `migrations/embed.go` (embeds the SQL), `internal/auth`, `internal/migrate`, `internal/dbtest`, `internal/ledger` (DB tests; they connect through `internal/dbtest` with `ADMIN_DATABASE_URL`, falling back to `DATABASE_URL`, and skip when neither is set or reachable), `docker-compose.yml` at repo root
 
 ## Patterns
 Idempotent writes: check-or-insert the idempotency record inside the same transaction as the write.

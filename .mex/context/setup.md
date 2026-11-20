@@ -54,7 +54,8 @@ mex:
 1. Copy `.env.example` to `.env` and fill in values
 2. `docker compose up -d --wait` (Postgres, Redpanda, Temporal dev server; `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` must match `ADMIN_DATABASE_URL`)
 3. `go run ./cmd/ledger migrate up` -- applies migrations as the owner (`ADMIN_DATABASE_URL`), prints the version, and ensures the `ledger_svc` login role (member of `ledger_app`, SELECT and INSERT only) with the password from `LEDGER_SVC_PASSWORD`. `DATABASE_URL` uses `ledger_svc`; `ADMIN_DATABASE_URL` uses the owner
-4. Run the service [TO BE DETERMINED: command]
+4. Issue an API key: `API_KEY_PEPPER=<secret> go run ./cmd/ledger apikey create --client <id>` prints the full key once (stores only its prefix and peppered hash). Also `apikey revoke <prefix>` and `apikey list` (never prints secrets). All use the owner `ADMIN_DATABASE_URL` and refuse to run when `API_KEY_PEPPER` is empty or `changeme`
+5. Run the service [TO BE DETERMINED: command]
 
 ## Environment Variables
 - `DATABASE_URL` (required) -- service connection as the least-privilege `ledger_svc` role
@@ -65,7 +66,7 @@ mex:
 - `OUTBOX_TOPIC` (required) -- topic the outbox relay publishes to
 - `TEMPORAL_HOST`, `TEMPORAL_NAMESPACE`, `TEMPORAL_TASK_QUEUE` (required) -- Temporal connection
 - `OAUTH_ISSUER_URL`, `OAUTH_AUDIENCE` (required) -- token validation
-- `API_KEY_PEPPER` (required) -- secret mixed into API key hashes
+- `API_KEY_PEPPER` (required for `ledger apikey` and the authenticator) -- secret mixed into API key hashes; must not be empty or `changeme`
 - `INGEST_API_BASE_URL`, `INGEST_API_TOKEN` (required for ingestion) -- external API
 - `INGEST_RATE_LIMIT_RPS` (optional) -- client-side rate limit
 - `HTTP_ADDR` (optional) -- listen address

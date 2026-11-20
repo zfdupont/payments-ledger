@@ -31,17 +31,18 @@ Then read this file fully before doing anything else in this session.
 - Migration `0002_ledger_append_only`: statement-level BEFORE UPDATE/DELETE/TRUNCATE triggers on accounts, journal_entries, journal_lines raise SQLSTATE 23001; `internal/ledger/append_only_test.go` (also covers reversing entries)
 - `internal/api`: router with `POST /journal-entries` (idempotent: 400 missing key, 422 key reuse with different body, byte-identical replay), migration `0003_idempotency_keys`, `PostEntry` in `internal/ledger/ledger.go`; `internal/api/idempotency_test.go` fails if a write route lacks an idempotency case
 - Migration runner: `internal/migrate` (golang-migrate, embedded `migrations/`), `ledger migrate up` as the owner (`ADMIN_DATABASE_URL`); `internal/dbtest` applies migrations to per-test schemas
-- Migration `0004`/`0006`: trigger functions pinned to the current schema then `pg_temp` (blocks look-alike and temp-table shadowing); `0005`: NOLOGIN `ledger_app` (SELECT and INSERT only) and LOGIN `ledger_svc` (created by `migrate up`); `internal/ledger/app_role_test.go`, `search_path_test.go`
+- Migration `0004`/`0006`: trigger functions pinned to the current schema then `pg_temp` (blocks look-alike and temp-table shadowing); `0005`: NOLOGIN `ledger_app` (SELECT and INSERT only on ledger and idempotency tables; `0007` adds SELECT only on `api_keys`) and LOGIN `ledger_svc` (created by `migrate up`); `internal/ledger/app_role_test.go`, `search_path_test.go`
 - CI: `.github/workflows/ci.yml` (pinned actions, Postgres service, skip guard) and `.golangci.yml`; not yet run on GitHub (no remote)
+- API keys (M2): migration `0007_api_keys` (prefix unique, HMAC-SHA256 hash; `ledger_app` SELECT only); `ledger apikey create|revoke|list` as the owner (refuses an empty or `changeme` `API_KEY_PEPPER`); `internal/auth` (key format, store, `X-API-Key` middleware); `api.New(db, authn)` wraps every request in the authenticator and scopes idempotency keys to the authenticated client id (`anonymousClientID` is gone)
 - Factory config with build/test/vet/lint commands; escalation only on deleted tests
 - `verify-ledger` skill (`.claude/skills/verify-ledger/`): isolated launch, doctor, HTTP/SQL/CLI drive and evidence; feature map in `features/`. Its `serve/` shim is scaffolding to delete once `cmd/ledger` serves HTTP
 
 **Not yet built (Phase 1, ledger core):**
-- Serving the HTTP API from `cmd/ledger` (router exists, not served until auth lands); more write routes (transfers)
+- Serving the HTTP API from `cmd/ledger` (router and API-key auth exist; only the `verify-ledger` shim serves it); more write routes (transfers)
 - Transactional outbox and relay to Redpanda
 - Temporal retry and reconciliation workflows
 - Rate-limited external ingestion with retries and dedup
-- OAuth2 client credentials and API key auth
+- OAuth2 client credentials auth (API keys are built)
 - `EXPLAIN` slow-query tuning write-up
 
 **Later phases:**

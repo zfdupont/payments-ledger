@@ -25,7 +25,7 @@ edges:
 # Broad overview: keep this empty unless a claim depends on a few specific symbols.
 # Entry shape: { node: "function:<tier-1-id>" } (MEX records the fingerprint)
 grounds_to: []
-last_updated: 2026-11-19
+last_updated: 2026-11-20
 mex:
   id: mx_01M7SQ5NG2T3V9BSHGFF8CDBY1
   type: architecture
@@ -54,7 +54,7 @@ mex:
 -->
 
 ## System Overview
-Planned flow (built so far: Go module skeleton, Compose stack, ledger schema with DB-enforced balance and append-only triggers):
+Planned flow (built so far: Go module skeleton, Compose stack, ledger schema with DB-enforced balance and append-only triggers, API-key auth):
 
 Client -> HTTP API -> auth (OAuth2 client credentials or API key) -> idempotency check
 (key + request hash; a replay returns the stored response) -> ledger service opens one
@@ -68,13 +68,13 @@ The ingestion worker receives webhooks or pulls from a rate-limited external API
 deduplicates by external event id, and posts through the same ledger write path.
 
 ## Key Components
-- **HTTP API** -- write and read endpoints; every write requires an `Idempotency-Key`. Router is stdlib `http.ServeMux` in `internal/api`; write routes register only via `Router.addWrite`, which always wraps them in the idempotency layer (table `idempotency_keys`, PK `(client_id, idempotency_key)`, check-or-insert in the same tx as the ledger write). Not yet served by `cmd/ledger`.
+- **HTTP API** -- write and read endpoints; every write requires an `Idempotency-Key`. Router is stdlib `http.ServeMux` in `internal/api`; write routes register only via `Router.addWrite`, which always wraps them in the idempotency layer (table `idempotency_keys`, PK `(client_id, idempotency_key)`, check-or-insert in the same tx as the ledger write). Every request, including unknown paths, goes through the `Authenticator` passed to `api.New(db, authn)` first (401 JSON error otherwise), and idempotency keys are scoped to the authenticated client id (`auth.ClientID`). Not yet served by `cmd/ledger`.
 - **Ledger service** -- accounts, journal entries, transfers; the only code that writes ledger tables
 - **Idempotency store** -- Postgres table keyed by (client, key); stores request hash and response
 - **Outbox relay** -- publishes outbox rows to Redpanda in order, at-least-once
 - **Temporal worker** -- retry and reconciliation workflows and their activities
 - **Ingestion worker** -- rate-limited client for the external API plus webhook receiver, dedup by external id
-- **Auth** -- OAuth2 client-credentials token validation and hashed API keys
+- **Auth** -- `internal/auth`. API keys are built: `plk_<16 hex>_<64 hex>`, looked up by the unique prefix, secret checked as HMAC-SHA256(`API_KEY_PEPPER`, secret) with `hmac.Equal`; revoked, unknown, malformed and wrong-secret keys all get 401 `api_key_invalid`, a missing `X-API-Key` gets 401 `api_key_required`. Keys are issued with `ledger apikey` as the owner and shown once. OAuth2 client-credentials token validation is not built yet
 
 ## External Dependencies
 - **PostgreSQL** -- system of record; balance and append-only invariants enforced in schema/constraints

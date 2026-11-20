@@ -32,10 +32,11 @@ Kubernetes deployment on EKS. Scope to be defined per phase.
 - `go vet ./...` -- Vet
 - `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run` -- Lint (config `.golangci.yml`)
 - `go run ./cmd/ledger migrate up` -- Apply migrations as the owner (`ADMIN_DATABASE_URL`) and ensure the `ledger_svc` login role
+- `go run ./cmd/ledger apikey create --client <id>` / `apikey revoke <prefix>` / `apikey list` -- Issue (prints the key once), revoke and list API keys as the owner (`ADMIN_DATABASE_URL`); refuse to run when `API_KEY_PEPPER` is empty or `changeme`
 - Tests against Postgres: set `ADMIN_DATABASE_URL` or `DATABASE_URL` pointing at the owner role (DB tests create schemas, so the `ledger_svc` role cannot run them; they skip without either, and CI fails on skips)
 
 ## Architecture
-Planned flow: HTTP API (OAuth2 client credentials or API key) -> idempotency check -> single Postgres transaction that writes balanced journal entries and an outbox row -> outbox relay publishes to Redpanda. Temporal workflows drive retries and reconciliation. An ingestion worker pulls from or receives webhooks from a rate-limited external API, deduplicates, and posts through the same ledger write path.
+Planned flow: HTTP API (API key via `X-API-Key` today, OAuth2 client credentials planned; every request authenticated) -> idempotency check -> single Postgres transaction that writes balanced journal entries and an outbox row -> outbox relay publishes to Redpanda. Temporal workflows drive retries and reconciliation. An ingestion worker pulls from or receives webhooks from a rate-limited external API, deduplicates, and posts through the same ledger write path.
 
 Hard rules:
 - Every journal entry balances (sum of debits equals sum of credits) and is enforced in the database, not only in Go.
@@ -55,7 +56,8 @@ See `.env.example` for placeholders.
 - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (docker-compose.yml only; must match `ADMIN_DATABASE_URL`)
 - `KAFKA_BROKERS`, `OUTBOX_TOPIC`
 - `TEMPORAL_HOST`, `TEMPORAL_NAMESPACE`, `TEMPORAL_TASK_QUEUE`
-- `OAUTH_ISSUER_URL`, `OAUTH_AUDIENCE`, `API_KEY_PEPPER`
+- `API_KEY_PEPPER` (used by `ledger apikey` and the authenticator; must not be empty or `changeme`)
+- `OAUTH_ISSUER_URL`, `OAUTH_AUDIENCE`
 - `INGEST_API_BASE_URL`, `INGEST_API_TOKEN`, `INGEST_RATE_LIMIT_RPS`
 - `HTTP_ADDR`
 
