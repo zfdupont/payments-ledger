@@ -4,7 +4,7 @@
 `go run ./cmd/ledger` applies migrations, serves on `HTTP_ADDR` as a least-privilege DB role, and accepts only requests carrying a valid OAuth2 client-credentials token (mock issuer in Compose) or a CLI-issued peppered API key, authorized per account, with idempotency keys scoped to the authenticated client.
 
 - [x] M1 Migration runner and least-privilege app role
-- [ ] M2 API keys: CLI issuance and authentication
+- [x] M2 API keys: CLI issuance and authentication
 - [ ] M3 OAuth2 client credentials with a mock issuer
 - [ ] M4 Per-account permissions and serving from cmd/ledger
 

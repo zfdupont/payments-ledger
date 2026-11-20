@@ -172,6 +172,48 @@
       ],
       "note": "merged (auto: milestone, round 2)",
       "updated": "2026-11-20T08:42:52Z"
+    },
+    {
+      "id": "008-m2-api-keys",
+      "title": "M2. API keys: CLI issuance and authentication",
+      "branch": "factory/008-m2-api-keys",
+      "worktree": "/Users/zfdupont/payments-ledger-factory/008-m2-api-keys",
+      "builder": "a14fadc912bc29fb7",
+      "lane": "milestone",
+      "stage": "merged",
+      "round": 2,
+      "rework": 1,
+      "reviews": {
+        "invariants": "PASS",
+        "logic": "PASS",
+        "maintainability": "PASS",
+        "security": "PASS",
+        "contract-api": "PASS"
+      },
+      "history": [
+        {
+          "round": 1,
+          "reviews": {
+            "invariants": "PASS",
+            "logic": "PASS",
+            "maintainability": "CHANGES",
+            "security": "PASS",
+            "contract-api": "PASS"
+          }
+        },
+        {
+          "round": 2,
+          "reviews": {
+            "invariants": "PASS",
+            "logic": "PASS",
+            "maintainability": "PASS",
+            "security": "PASS",
+            "contract-api": "PASS"
+          }
+        }
+      ],
+      "note": "merged by owner approval (escalate: thin tests + scripts/vl)",
+      "updated": "2026-11-20T10:00:41Z"
     }
   ]
 }

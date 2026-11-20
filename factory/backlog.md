@@ -41,7 +41,7 @@
 - [ ] Return 400 (not 500) for an `Idempotency-Key` that is not valid UTF-8, with a test in `internal/api/journal_entries_test.go`.
 - [ ] Return JSON error bodies for unmatched routes and wrong methods (404/405) from the `internal/api` router instead of the mux's plain text.
 - [ ] Serve the router from `cmd/ledger` (listen on `HTTP_ADDR`, connect via `DATABASE_URL`) only together with auth, so no unauthenticated write route is ever exposed.
-- [ ] When auth lands, replace the constant `anonymous` client id in `internal/api` idempotency scoping with the authenticated client id, and add a test that two clients can use the same key independently.
+- [x] When auth lands, replace the constant `anonymous` client id in `internal/api` idempotency scoping with the authenticated client id, and add a test that two clients can use the same key independently. (job 008-m2-api-keys)
 
 ## Follow-ups from job 006-ci-workflow
 
