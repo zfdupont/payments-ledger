@@ -31,7 +31,8 @@ Kubernetes deployment on EKS. Scope to be defined per phase.
 - `go test ./...` -- Run tests
 - `go vet ./...` -- Vet
 - `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run` -- Lint (config `.golangci.yml`)
-- Tests against Postgres: set `DATABASE_URL` (DB tests skip without it; CI fails on skips)
+- `go run ./cmd/ledger migrate up` -- Apply migrations as the owner (`ADMIN_DATABASE_URL`) and ensure the `ledger_svc` login role
+- Tests against Postgres: set `ADMIN_DATABASE_URL` or `DATABASE_URL` pointing at the owner role (DB tests create schemas, so the `ledger_svc` role cannot run them; they skip without either, and CI fails on skips)
 
 ## Architecture
 Planned flow: HTTP API (OAuth2 client credentials or API key) -> idempotency check -> single Postgres transaction that writes balanced journal entries and an outbox row -> outbox relay publishes to Redpanda. Temporal workflows drive retries and reconciliation. An ingestion worker pulls from or receives webhooks from a rate-limited external API, deduplicates, and posts through the same ledger write path.
@@ -48,8 +49,10 @@ Project memory lives in `.mex/` (mex scaffold). Software factory config lives in
 
 ## Environment Variables
 See `.env.example` for placeholders.
-- `DATABASE_URL`
-- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (docker-compose.yml only; must match `DATABASE_URL`)
+- `DATABASE_URL` (service connection as the `ledger_svc` role)
+- `ADMIN_DATABASE_URL` (owner role; used by `ledger migrate up` and DB tests)
+- `LEDGER_SVC_PASSWORD` (password `ledger migrate up` sets on `ledger_svc`)
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (docker-compose.yml only; must match `ADMIN_DATABASE_URL`)
 - `KAFKA_BROKERS`, `OUTBOX_TOPIC`
 - `TEMPORAL_HOST`, `TEMPORAL_NAMESPACE`, `TEMPORAL_TASK_QUEUE`
 - `OAUTH_ISSUER_URL`, `OAUTH_AUDIENCE`, `API_KEY_PEPPER`

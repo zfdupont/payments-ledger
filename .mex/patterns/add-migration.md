@@ -12,7 +12,7 @@ edges:
   - target: context/setup.md
     condition: for the migration command
 grounds_to: []
-last_updated: 2026-11-19
+last_updated: 2026-11-20
 mex:
   id: mx_01M7SQ8TT1DDW3YSVG242JYZ38
   type: pattern
@@ -31,13 +31,14 @@ mex:
 # Add a Migration
 
 ## Context
-Schema changes only through versioned migrations. Files live in `migrations/` as `NNNN_<name>.up.sql` / `.down.sql`. No migration runner yet; tests apply the `.up.sql` into a throwaway schema.
+Schema changes only through versioned migrations. Files live in `migrations/` as `NNNN_<name>.up.sql` / `.down.sql`. Migrations are embedded via `migrations/embed.go` and applied by `go run ./cmd/ledger migrate up` (`internal/migrate.Up`, owner role via `ADMIN_DATABASE_URL`). Tests apply them through `internal/dbtest` into a throwaway schema.
 
 ## Steps
 1. Create a new migration with the next version; never edit an applied one.
 2. Write up and down steps (down may be a no-op for ledger tables, documented).
 3. Enforce invariants in the schema: balanced entries, append-only ledger tables, unique idempotency keys.
-4. Apply against a fresh local database and run tests.
+4. Apply against a fresh local database (`go run ./cmd/ledger migrate up`) and run tests. The expected version in tests comes from `migrate.Latest()` (scans the embedded files), so no test constant needs bumping.
+5. Function search_path: pin trigger functions with the current schema followed by `pg_temp` (see 0006), never `FROM CURRENT` alone, since Postgres searches `pg_temp` first otherwise.
 
 ## Gotchas
 - Balance checks across lines need a deferred constraint trigger, not a row CHECK.
@@ -50,7 +51,7 @@ Schema changes only through versioned migrations. Files live in `migrations/` as
 - [ ] Invariants are enforced by the database
 
 ## Debug
-- Migration fails: check `DATABASE_URL` and that the compose Postgres is up.
+- Migration fails: check `ADMIN_DATABASE_URL` (owner role) and that the compose Postgres is up.
 
 ## Update Scaffold
 - [ ] Update `.mex/ROUTER.md` "Current Project State" if what's working/not built has changed

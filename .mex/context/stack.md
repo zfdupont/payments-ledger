@@ -17,7 +17,7 @@ edges:
 # Broad inventory: ground only claims embodied by a small number of symbols.
 # Entry shape: { node: "function:<tier-1-id>" } (MEX records the fingerprint)
 grounds_to: []
-last_updated: 2026-11-19
+last_updated: 2026-11-20
 mex:
   id: mx_01M7SQ5NGJ7NVKAB5BYQW34E29
   type: architecture
@@ -56,7 +56,8 @@ mex:
 - **Temporal Go SDK** (`go.temporal.io/sdk`) -- workflows and activities
 - **pgx v5** (`github.com/jackc/pgx/v5`) -- Postgres driver; no query layer yet
 - [TO BE DETERMINED: Kafka client (e.g. franz-go)]
-- [TO BE DETERMINED: migration runner; SQL files exist in `migrations/`]
+- **golang-migrate v4** (`github.com/golang-migrate/migrate/v4`, pgx/v5 driver, iofs source over `migrations/embed.go`) -- migration runner, wrapped by `internal/migrate`; `ledger migrate up` runs it as the owner
+- **Postgres roles** -- owner (`POSTGRES_USER`) runs migrations; `ledger_app` (NOLOGIN, SELECT and INSERT only on ledger and idempotency tables) and `ledger_svc` (LOGIN member of `ledger_app`, created by `migrate up` from `LEDGER_SVC_PASSWORD`) run the service
 - **net/http `ServeMux`** -- HTTP router (stdlib, Go 1.22+ method patterns)
 
 ## What We Deliberately Do NOT Use

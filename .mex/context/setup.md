@@ -18,7 +18,7 @@ edges:
 # Ground only setup behavior implemented by specific code symbols.
 # Entry shape: { node: "function:<tier-1-id>" } (MEX records the fingerprint)
 grounds_to: []
-last_updated: 2026-11-19
+last_updated: 2026-11-20
 mex:
   id: mx_01M7SQ5NGEAW9G41KJ3AV8A9GE
   type: guide
@@ -52,13 +52,15 @@ mex:
 
 ## First-time Setup
 1. Copy `.env.example` to `.env` and fill in values
-2. `docker compose up -d --wait` (Postgres, Redpanda, Temporal dev server; `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` must match `DATABASE_URL`)
-3. Run migrations [TO BE DETERMINED: command]
+2. `docker compose up -d --wait` (Postgres, Redpanda, Temporal dev server; `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` must match `ADMIN_DATABASE_URL`)
+3. `go run ./cmd/ledger migrate up` -- applies migrations as the owner (`ADMIN_DATABASE_URL`), prints the version, and ensures the `ledger_svc` login role (member of `ledger_app`, SELECT and INSERT only) with the password from `LEDGER_SVC_PASSWORD`. `DATABASE_URL` uses `ledger_svc`; `ADMIN_DATABASE_URL` uses the owner
 4. Run the service [TO BE DETERMINED: command]
 
 ## Environment Variables
-- `DATABASE_URL` (required) -- Postgres connection string
-- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (compose only) -- must match `DATABASE_URL`
+- `DATABASE_URL` (required) -- service connection as the least-privilege `ledger_svc` role
+- `ADMIN_DATABASE_URL` (required for `migrate up` and DB tests) -- owner role connection
+- `LEDGER_SVC_PASSWORD` (required for `migrate up`) -- password set on `ledger_svc`; never in a migration file
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (compose only) -- must match `ADMIN_DATABASE_URL`
 - `KAFKA_BROKERS` (required) -- Redpanda brokers
 - `OUTBOX_TOPIC` (required) -- topic the outbox relay publishes to
 - `TEMPORAL_HOST`, `TEMPORAL_NAMESPACE`, `TEMPORAL_TASK_QUEUE` (required) -- Temporal connection

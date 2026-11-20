@@ -1,7 +1,7 @@
 ---
 name: agents
 description: Always-loaded project anchor. Read this first. Contains project identity, non-negotiables, commands, and pointer to ROUTER.md for full context.
-last_updated: 2026-11-19
+last_updated: 2026-11-20
 ---
 
 # payments-ledger
@@ -19,6 +19,7 @@ A Go double-entry payments ledger over Postgres with idempotent writes, a transa
 ## Commands
 - Infra: `docker compose up -d --wait` (Postgres 5432, Redpanda 9092, Temporal 7233 + UI 8233, all on 127.0.0.1)
 - Run: `go run ./cmd/ledger` (placeholder; prints `payments-ledger`)
+- Migrate: `go run ./cmd/ledger migrate up` (needs `ADMIN_DATABASE_URL` and `LEDGER_SVC_PASSWORD`)
 - Build: `go build ./...`
 - Test: `go test ./...`
 - Vet: `go vet ./...`

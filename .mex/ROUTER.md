@@ -14,7 +14,7 @@ edges:
     condition: when setting up the dev environment or running the project for the first time
   - target: patterns/INDEX.md
     condition: when starting a task — check the pattern index for a matching pattern file
-last_updated: 2026-11-19
+last_updated: 2026-11-20
 ---
 
 # Session Bootstrap
@@ -25,17 +25,18 @@ Then read this file fully before doing anything else in this session.
 
 ## Current Project State
 **Working:**
-- Go module `github.com/zfdupont/payments-ledger` (go 1.27, stdlib only) with a placeholder `cmd/ledger` binary and one smoke test
+- Go module `github.com/zfdupont/payments-ledger` (go 1.27; pgx and golang-migrate dependencies) with a placeholder `cmd/ledger` binary and `ledger migrate up`
 - `docker-compose.yml`: Postgres 18, Redpanda, Temporal dev server, all with healthchecks, ports on 127.0.0.1
 - Migration `0001_ledger_core`: accounts, journal_entries, journal_lines with deferred constraint triggers rejecting unbalanced (per currency) or empty entries; `internal/ledger/balance_test.go`
 - Migration `0002_ledger_append_only`: statement-level BEFORE UPDATE/DELETE/TRUNCATE triggers on accounts, journal_entries, journal_lines raise SQLSTATE 23001; `internal/ledger/append_only_test.go` (also covers reversing entries)
 - `internal/api`: router with `POST /journal-entries` (idempotent: 400 missing key, 422 key reuse with different body, byte-identical replay), migration `0003_idempotency_keys`, `PostEntry` in `internal/ledger/ledger.go`; `internal/api/idempotency_test.go` fails if a write route lacks an idempotency case
+- Migration runner: `internal/migrate` (golang-migrate, embedded `migrations/`), `ledger migrate up` as the owner (`ADMIN_DATABASE_URL`); `internal/dbtest` applies migrations to per-test schemas
+- Migration `0004`/`0006`: trigger functions pinned to the current schema then `pg_temp` (blocks look-alike and temp-table shadowing); `0005`: NOLOGIN `ledger_app` (SELECT and INSERT only) and LOGIN `ledger_svc` (created by `migrate up`); `internal/ledger/app_role_test.go`, `search_path_test.go`
 - CI: `.github/workflows/ci.yml` (pinned actions, Postgres service, skip guard) and `.golangci.yml`; not yet run on GitHub (no remote)
 - Factory config with build/test/vet/lint commands; escalation only on deleted tests
 
 **Not yet built (Phase 1, ledger core):**
 - Serving the HTTP API from `cmd/ledger` (router exists, not served until auth lands); more write routes (transfers)
-- Migration runner
 - Transactional outbox and relay to Redpanda
 - Temporal retry and reconciliation workflows
 - Rate-limited external ingestion with retries and dedup
