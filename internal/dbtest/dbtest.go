@@ -94,3 +94,29 @@ func Connect(t *testing.T) *pgx.Conn {
 	t.Cleanup(func() { conn.Close(context.Background()) })
 	return conn
 }
+
+// Role returns a unique throwaway role name and drops the role at test
+// cleanup. It does not create the role. Roles are cluster-wide, so tests that
+// create login roles must use this instead of the real ledger_svc name.
+func Role(t *testing.T, schemaURL string) string {
+	t.Helper()
+
+	suffix := make([]byte, 4)
+	if _, err := rand.Read(suffix); err != nil {
+		t.Fatalf("random role suffix: %v", err)
+	}
+	name := "ledger_svc_test_" + hex.EncodeToString(suffix)
+	t.Cleanup(func() {
+		ctx := context.Background()
+		conn, err := pgx.Connect(ctx, schemaURL)
+		if err != nil {
+			t.Errorf("connect to drop role %s: %v", name, err)
+			return
+		}
+		defer conn.Close(ctx)
+		if _, err := conn.Exec(ctx, "DROP ROLE IF EXISTS "+name); err != nil {
+			t.Errorf("drop role %s: %v", name, err)
+		}
+	})
+	return name
+}

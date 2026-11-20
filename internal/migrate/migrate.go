@@ -2,6 +2,7 @@
 package migrate
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -66,4 +67,30 @@ func Up(url string) (Result, error) {
 		return Result{}, fmt.Errorf("schema version %d is dirty", version)
 	}
 	return Result{Version: version, Changed: changed}, nil
+}
+
+// EnsureLoginRole makes sure a LOGIN role named name exists with the given
+// password and is a member of the app role. It is safe to run repeatedly: an
+// existing role only has its password reset. The password never appears in a
+// migration file; it is quoted server-side with format(%L).
+func EnsureLoginRole(ctx context.Context, conn *pgx.Conn, name, password, appRole string) error {
+	if password == "" {
+		return errors.New("empty password for login role " + name)
+	}
+	var stmt string
+	err := conn.QueryRow(ctx, `
+		SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)
+		            THEN format('ALTER ROLE %I LOGIN PASSWORD %L', $1::text, $2::text)
+		            ELSE format('CREATE ROLE %I LOGIN PASSWORD %L', $1::text, $2::text)
+		       END`, name, password).Scan(&stmt)
+	if err != nil {
+		return fmt.Errorf("build role statement: %w", err)
+	}
+	if _, err := conn.Exec(ctx, stmt); err != nil {
+		return fmt.Errorf("ensure role %s: %w", name, err)
+	}
+	if _, err := conn.Exec(ctx, "GRANT "+pgx.Identifier{appRole}.Sanitize()+" TO "+pgx.Identifier{name}.Sanitize()); err != nil {
+		return fmt.Errorf("grant %s to %s: %w", appRole, name, err)
+	}
+	return nil
 }

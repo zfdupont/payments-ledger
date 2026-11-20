@@ -32,6 +32,20 @@ func TestRunCommandErrors(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "ADMIN_DATABASE_URL") {
 		t.Errorf("migrate up without ADMIN_DATABASE_URL: err = %v, want mention of ADMIN_DATABASE_URL", err)
 	}
+
+	onlyURL := func(k string) string {
+		if k == "ADMIN_DATABASE_URL" {
+			return "postgres://invalid.invalid/db"
+		}
+		return ""
+	}
+	err = runCommand(&buf, []string{"migrate", "up"}, onlyURL)
+	if err == nil || !strings.Contains(err.Error(), "LEDGER_SVC_PASSWORD") {
+		t.Errorf("migrate up without LEDGER_SVC_PASSWORD: err = %v, want mention of LEDGER_SVC_PASSWORD", err)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("output before validation = %q, want none", buf.String())
+	}
 }
 
 func TestRunCommandNoArgs(t *testing.T) {
@@ -46,20 +60,21 @@ func TestRunCommandNoArgs(t *testing.T) {
 
 func TestMigrateUpPrintsVersion(t *testing.T) {
 	u := dbtest.Schema(t)
+	role := dbtest.Role(t, u)
 
 	var first bytes.Buffer
-	if err := migrateUp(&first, u); err != nil {
+	if err := migrateUp(&first, u, role, "test-password"); err != nil {
 		t.Fatalf("first migrateUp: %v", err)
 	}
-	if got, want := first.String(), "migrated to version 4\n"; got != want {
+	if got, want := first.String(), "migrated to version 5\nrole "+role+" ready\n"; got != want {
 		t.Errorf("first output = %q, want %q", got, want)
 	}
 
 	var second bytes.Buffer
-	if err := migrateUp(&second, u); err != nil {
+	if err := migrateUp(&second, u, role, "test-password"); err != nil {
 		t.Fatalf("second migrateUp: %v", err)
 	}
-	if got, want := second.String(), "no change, at version 4\n"; got != want {
+	if got, want := second.String(), "no change, at version 5\nrole "+role+" ready\n"; got != want {
 		t.Errorf("second output = %q, want %q", got, want)
 	}
 }
