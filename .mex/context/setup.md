@@ -77,6 +77,7 @@ mex:
 - `go vet ./...` -- vet
 - `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run` -- lint (first run builds the tool, about a minute)
 - `go build ./...` -- build (writes a `ledger` binary in the repo root)
+- `.claude/skills/verify-ledger/scripts/vl up|doctor|post|sql|migrate|down` -- isolated verification instance (own compose project, random ports, per-run credentials) that drives `POST /journal-entries` through a shim mounting `api.New`; evidence in `.verify/evidence/<run>/` (gitignored). See the `verify-ledger` skill
 
 ## Common Issues
-[TO BE DETERMINED: populate after first implementation]
+- `ADMIN_DATABASE_URL is not set` from `ledger migrate up`: a `.env` written before the migration runner lacks `ADMIN_DATABASE_URL`, `LEDGER_SVC_PASSWORD` and `POSTGRES_*`. Copy them from `.env.example`, then `set -a; source .env; set +a` (Go does not read `.env`)

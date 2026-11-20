@@ -34,6 +34,7 @@ Then read this file fully before doing anything else in this session.
 - Migration `0004`/`0006`: trigger functions pinned to the current schema then `pg_temp` (blocks look-alike and temp-table shadowing); `0005`: NOLOGIN `ledger_app` (SELECT and INSERT only) and LOGIN `ledger_svc` (created by `migrate up`); `internal/ledger/app_role_test.go`, `search_path_test.go`
 - CI: `.github/workflows/ci.yml` (pinned actions, Postgres service, skip guard) and `.golangci.yml`; not yet run on GitHub (no remote)
 - Factory config with build/test/vet/lint commands; escalation only on deleted tests
+- `verify-ledger` skill (`.claude/skills/verify-ledger/`): isolated launch, doctor, HTTP/SQL/CLI drive and evidence; feature map in `features/`. Its `serve/` shim is scaffolding to delete once `cmd/ledger` serves HTTP
 
 **Not yet built (Phase 1, ledger core):**
 - Serving the HTTP API from `cmd/ledger` (router exists, not served until auth lands); more write routes (transfers)
