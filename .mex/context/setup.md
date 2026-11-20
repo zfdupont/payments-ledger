@@ -18,7 +18,7 @@ edges:
 # Ground only setup behavior implemented by specific code symbols.
 # Entry shape: { node: "function:<tier-1-id>" } (MEX records the fingerprint)
 grounds_to: []
-last_updated: 2026-11-19
+last_updated: 2026-11-20
 mex:
   id: mx_01M7SQ5NGEAW9G41KJ3AV8A9GE
   type: guide

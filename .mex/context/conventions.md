@@ -19,7 +19,7 @@ edges:
 # grounds_to:
 #   - node: "function:<tier-1-id>"
 grounds_to: []
-last_updated: 2026-11-19
+last_updated: 2026-11-20
 mex:
   id: mx_01M7SQ5NGAK5NFEJGTJ9MQEYHG
   type: convention
@@ -46,13 +46,13 @@ mex:
 ## Naming
 - Database tables and columns: snake_case (confirmed in `migrations/0001_ledger_core.up.sql`)
 - Money fields: `amount_minor` (int64) paired with `currency` (ISO 4217)
-- Go packages: binaries under `cmd/<name>` (currently `cmd/ledger`); internal code planned under `internal/<area>` (`internal/ledger` owns all ledger-table writes via `PostEntry`; `internal/api` holds the router, idempotency layer and handlers)
+- Go packages: binaries under `cmd/<name>` (currently `cmd/ledger`); internal code planned under `internal/<area>` (`internal/ledger` owns all ledger-table writes via `PostEntry`; `internal/api` holds the router, idempotency layer and handlers; `internal/migrate` wraps golang-migrate and the `ledger_svc` role; `internal/dbtest` gives DB tests a migrated throwaway schema)
 
 ## Structure
 - Ledger table writes live only in the ledger service package; handlers never write ledger tables
 - Outbox rows are written in the same transaction as the ledger change they describe
 - Schema changes only through versioned migration files
-- Layout: `cmd/ledger` (entry point), `migrations/NNNN_<name>.up.sql` + `.down.sql` (ledger-table downs are documented no-ops), `internal/ledger` (DB tests; skip when `DATABASE_URL` is unset or unreachable), `docker-compose.yml` at repo root
+- Layout: `cmd/ledger` (entry point), `migrations/NNNN_<name>.up.sql` + `.down.sql` (ledger-table downs are documented no-ops), `migrations/embed.go` (embeds the SQL), `internal/migrate`, `internal/dbtest`, `internal/ledger` (DB tests; they connect through `internal/dbtest` with `ADMIN_DATABASE_URL`, falling back to `DATABASE_URL`, and skip when neither is set or reachable), `docker-compose.yml` at repo root
 
 ## Patterns
 Idempotent writes: check-or-insert the idempotency record inside the same transaction as the write.
