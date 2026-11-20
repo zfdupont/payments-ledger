@@ -8,7 +8,7 @@ import (
 )
 
 // latestVersion is the highest migration number in migrations/.
-const latestVersion = 3
+const latestVersion = 4
 
 func TestUpTwice(t *testing.T) {
 	u := dbtest.Schema(t)

@@ -51,7 +51,7 @@ func TestMigrateUpPrintsVersion(t *testing.T) {
 	if err := migrateUp(&first, u); err != nil {
 		t.Fatalf("first migrateUp: %v", err)
 	}
-	if got, want := first.String(), "migrated to version 3\n"; got != want {
+	if got, want := first.String(), "migrated to version 4\n"; got != want {
 		t.Errorf("first output = %q, want %q", got, want)
 	}
 
@@ -59,7 +59,7 @@ func TestMigrateUpPrintsVersion(t *testing.T) {
 	if err := migrateUp(&second, u); err != nil {
 		t.Fatalf("second migrateUp: %v", err)
 	}
-	if got, want := second.String(), "no change, at version 3\n"; got != want {
+	if got, want := second.String(), "no change, at version 4\n"; got != want {
 		t.Errorf("second output = %q, want %q", got, want)
 	}
 }
