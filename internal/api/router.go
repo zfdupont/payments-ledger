@@ -20,17 +20,31 @@ type Route struct {
 	Method, Path string
 }
 
+// Authenticator wraps a handler so it only runs for authenticated requests,
+// with the client id in the request context (see auth.ClientID). Unauthenticated
+// requests are answered by the wrapper itself. *auth.Authenticator satisfies it.
+type Authenticator interface {
+	Middleware(http.Handler) http.Handler
+}
+
 // Router is the HTTP router. It lists its routes so tests can check that
 // every write route is covered.
 type Router struct {
-	db     TxBeginner
-	mux    *http.ServeMux
-	routes []Route
+	db      TxBeginner
+	mux     *http.ServeMux
+	handler http.Handler
+	routes  []Route
 }
 
-// New returns a Router backed by db. db may be nil when only Routes is used.
-func New(db TxBeginner) *Router {
+// New returns a Router backed by db whose every request, whatever its path,
+// goes through authn first. db may be nil when only Routes is used. It panics
+// when authn is nil, so a router can never be built without authentication.
+func New(db TxBeginner, authn Authenticator) *Router {
+	if authn == nil {
+		panic("api: New requires an Authenticator")
+	}
 	r := &Router{db: db, mux: http.NewServeMux()}
+	r.handler = authn.Middleware(r.mux)
 	r.addWrite(http.MethodPost, "/journal-entries", postJournalEntry)
 	return r
 }
@@ -40,9 +54,11 @@ func (r *Router) Routes() []Route {
 	return slices.Clone(r.routes)
 }
 
-// ServeHTTP delegates to the mux.
+// ServeHTTP authenticates the request, then delegates to the mux. Unknown
+// paths need authentication too, so an unauthenticated caller learns nothing
+// about which routes exist.
 func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	r.mux.ServeHTTP(w, req)
+	r.handler.ServeHTTP(w, req)
 }
 
 // addWrite is the only way to register a write route. It always wraps h with

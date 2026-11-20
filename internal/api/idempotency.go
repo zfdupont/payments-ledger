@@ -11,11 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-)
 
-// anonymousClientID scopes every idempotency key until auth exists; auth will
-// replace it with the authenticated client id.
-const anonymousClientID = "anonymous"
+	"github.com/zfdupont/payments-ledger/internal/auth"
+)
 
 const maxKeyBytes = 255
 
@@ -70,9 +68,16 @@ func writeRaw(w http.ResponseWriter, status int, body []byte) {
 
 // idempotent wraps h with the idempotency layer: the record is checked and
 // inserted in the same transaction as the write, and the primary key on
-// (client_id, idempotency_key) settles concurrent requests.
+// (client_id, idempotency_key) settles concurrent requests. Keys are scoped to
+// the authenticated client id, so two clients never share a key space.
 func (r *Router) idempotent(h writeHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		clientID, ok := auth.ClientID(req.Context())
+		if !ok {
+			// The router authenticates every request before it gets here.
+			writeError(w, errInternal)
+			return
+		}
 		key := req.Header.Get("Idempotency-Key")
 		if key == "" {
 			writeError(w, errKeyRequired)
@@ -97,7 +102,7 @@ func (r *Router) idempotent(h writeHandler) http.Handler {
 		}
 		defer tx.Rollback(ctx)
 
-		status, stored, found, err := lookup(ctx, tx, key, hash)
+		status, stored, found, err := lookup(ctx, tx, clientID, key, hash)
 		if err != nil {
 			writeError(w, err)
 			return
@@ -128,11 +133,11 @@ func (r *Router) idempotent(h writeHandler) http.Handler {
 			 VALUES ($1, $2, $3, $4, $5)
 			 ON CONFLICT (client_id, idempotency_key) DO NOTHING
 			 RETURNING 1`,
-			anonymousClientID, key, hash, status, respBody).Scan(&one)
+			clientID, key, hash, status, respBody).Scan(&one)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A concurrent request with the same key committed first.
 			tx.Rollback(ctx)
-			r.replayCommitted(ctx, w, key, hash)
+			r.replayCommitted(ctx, w, clientID, key, hash)
 			return
 		}
 		if err != nil {
@@ -149,14 +154,14 @@ func (r *Router) idempotent(h writeHandler) http.Handler {
 
 // replayCommitted looks the key up in a fresh transaction and writes the
 // stored response, or the 422 when the request differs.
-func (r *Router) replayCommitted(ctx context.Context, w http.ResponseWriter, key string, hash []byte) {
+func (r *Router) replayCommitted(ctx context.Context, w http.ResponseWriter, clientID, key string, hash []byte) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	defer tx.Rollback(ctx)
-	status, stored, found, err := lookup(ctx, tx, key, hash)
+	status, stored, found, err := lookup(ctx, tx, clientID, key, hash)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -168,15 +173,15 @@ func (r *Router) replayCommitted(ctx context.Context, w http.ResponseWriter, key
 	writeRaw(w, status, stored)
 }
 
-// lookup finds the record for key. found is false when there is none. When
+// lookup finds the record for clientID and key. found is false when there is none. When
 // the stored hash differs from hash it returns errKeyReused.
-func lookup(ctx context.Context, tx pgx.Tx, key string, hash []byte) (status int, body []byte, found bool, err error) {
+func lookup(ctx context.Context, tx pgx.Tx, clientID, key string, hash []byte) (status int, body []byte, found bool, err error) {
 	var storedHash []byte
 	err = tx.QueryRow(ctx,
 		`SELECT request_hash, response_status, response_body
 		   FROM idempotency_keys
 		  WHERE client_id = $1 AND idempotency_key = $2`,
-		anonymousClientID, key).Scan(&storedHash, &status, &body)
+		clientID, key).Scan(&storedHash, &status, &body)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil, false, nil
 	}
