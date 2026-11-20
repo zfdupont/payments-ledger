@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"regexp"
+	"strconv"
 
 	gomigrate "github.com/golang-migrate/migrate/v4"
 	postgres "github.com/golang-migrate/migrate/v4/database/pgx/v5"
@@ -22,6 +25,33 @@ type Result struct {
 	// Changed is false when the schema was already at the latest version.
 	Changed bool
 }
+
+// Latest returns the highest migration version embedded in the binary. It is
+// the single source for "the schema is current" checks.
+func Latest() (uint, error) {
+	entries, err := fs.ReadDir(migrations.FS, ".")
+	if err != nil {
+		return 0, fmt.Errorf("read embedded migrations: %w", err)
+	}
+	var latest uint
+	for _, e := range entries {
+		m := upFile.FindStringSubmatch(e.Name())
+		if m == nil {
+			continue
+		}
+		v, err := strconv.ParseUint(m[1], 10, 32)
+		if err != nil {
+			return 0, fmt.Errorf("parse version of %s: %w", e.Name(), err)
+		}
+		latest = max(latest, uint(v))
+	}
+	if latest == 0 {
+		return 0, errors.New("no embedded up migrations")
+	}
+	return latest, nil
+}
+
+var upFile = regexp.MustCompile(`^(\d+)_.+\.up\.sql$`)
 
 // Up applies every pending embedded up migration to the database at url and
 // reports the resulting version. The migrations run with the connection's
@@ -72,7 +102,9 @@ func Up(url string) (Result, error) {
 // EnsureLoginRole makes sure a LOGIN role named name exists with the given
 // password and is a member of the app role. It is safe to run repeatedly: an
 // existing role only has its password reset. The password never appears in a
-// migration file; it is quoted server-side with format(%L).
+// migration file; it is quoted server-side with format(%L). The statement
+// carries the plaintext password, so the server must not log DDL statements
+// (log_statement=ddl or all) if its log is less trusted than the database.
 func EnsureLoginRole(ctx context.Context, conn *pgx.Conn, name, password, appRole string) error {
 	if password == "" {
 		return errors.New("empty password for login role " + name)

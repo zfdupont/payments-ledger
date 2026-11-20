@@ -33,7 +33,7 @@ func Schema(t *testing.T) string {
 
 	base := adminURL()
 	if base == "" {
-		t.Skip("DATABASE_URL not set; skipping Postgres test")
+		t.Skip("ADMIN_DATABASE_URL and DATABASE_URL not set; skipping Postgres test")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -46,7 +46,7 @@ func Schema(t *testing.T) string {
 		}
 	}
 	if err != nil {
-		t.Skipf("Postgres unreachable at DATABASE_URL: %v", err)
+		t.Skipf("Postgres unreachable at ADMIN_DATABASE_URL/DATABASE_URL: %v", err)
 	}
 
 	suffix := make([]byte, 4)

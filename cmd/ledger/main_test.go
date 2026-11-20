@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/zfdupont/payments-ledger/internal/dbtest"
+	"github.com/zfdupont/payments-ledger/internal/migrate"
 )
 
 func TestRun(t *testing.T) {
@@ -62,11 +64,16 @@ func TestMigrateUpPrintsVersion(t *testing.T) {
 	u := dbtest.Schema(t)
 	role := dbtest.Role(t, u)
 
+	latest, err := migrate.Latest()
+	if err != nil {
+		t.Fatalf("Latest: %v", err)
+	}
+
 	var first bytes.Buffer
 	if err := migrateUp(&first, u, role, "test-password"); err != nil {
 		t.Fatalf("first migrateUp: %v", err)
 	}
-	if got, want := first.String(), "migrated to version 5\nrole "+role+" ready\n"; got != want {
+	if got, want := first.String(), fmt.Sprintf("migrated to version %d\nrole %s ready\n", latest, role); got != want {
 		t.Errorf("first output = %q, want %q", got, want)
 	}
 
@@ -74,7 +81,7 @@ func TestMigrateUpPrintsVersion(t *testing.T) {
 	if err := migrateUp(&second, u, role, "test-password"); err != nil {
 		t.Fatalf("second migrateUp: %v", err)
 	}
-	if got, want := second.String(), "no change, at version 5\nrole "+role+" ready\n"; got != want {
+	if got, want := second.String(), fmt.Sprintf("no change, at version %d\nrole %s ready\n", latest, role); got != want {
 		t.Errorf("second output = %q, want %q", got, want)
 	}
 }

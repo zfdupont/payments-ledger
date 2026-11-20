@@ -13,11 +13,24 @@ import (
 	"github.com/zfdupont/payments-ledger/internal/migrate"
 )
 
-// latestVersion is the highest migration number in migrations/.
-const latestVersion = 5
+func TestLatest(t *testing.T) {
+	got, err := migrate.Latest()
+	if err != nil {
+		t.Fatalf("Latest: %v", err)
+	}
+	// The floor catches a scan that matches nothing or the wrong files; a new
+	// migration only raises Latest.
+	if got < 6 {
+		t.Errorf("Latest = %d, want at least 6", got)
+	}
+}
 
 func TestUpTwice(t *testing.T) {
 	u := dbtest.Schema(t)
+	latestVersion, err := migrate.Latest()
+	if err != nil {
+		t.Fatalf("Latest: %v", err)
+	}
 
 	first, err := migrate.Up(u)
 	if err != nil {
