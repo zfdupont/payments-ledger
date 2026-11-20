@@ -47,3 +47,9 @@
 
 - [x] Owner check: add a GitHub remote, push a branch, and confirm `.github/workflows/ci.yml` passes (build, vet, golangci-lint, and `go test` against the Postgres service with no skipped tests).
 - [ ] Narrow the `.golangci.yml` errcheck exclusion for `(net/http.ResponseWriter).Write` to a single JSON-write helper in `internal/api`, so other ignored write errors are still reported.
+
+## Follow-ups from job 007-m1-migration-runner
+
+- [ ] Add a comment to `migrations/0004_function_search_path.up.sql` noting that `0006_function_search_path_pg_temp.up.sql` re-pins both trigger functions with `pg_temp` last.
+- [ ] Add an `internal/api` test that runs `POST /journal-entries` and its idempotent replay connected as `ledger_svc` (a `ledger_app` member), so the HTTP write path is proven under the least-privilege role.
+- [ ] Add a migration that runs `REVOKE TEMPORARY ON DATABASE` from PUBLIC (and grants it back only to roles that need it) as defense in depth alongside the `pg_temp`-last pin from migration 0006.

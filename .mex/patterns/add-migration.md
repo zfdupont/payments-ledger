@@ -31,7 +31,7 @@ mex:
 # Add a Migration
 
 ## Context
-Schema changes only through versioned migrations. Files live in `migrations/` as `NNNN_<name>.up.sql` / `.down.sql`. Migrations are embedded via `migrations/embed.go` and applied by `go run ./cmd/ledger migrate up` (`internal/migrate.Up`, owner role via `ADMIN_DATABASE_URL`). Tests apply them through `internal/dbtest` into a throwaway schema.
+Schema changes only through versioned migrations. Files live in `migrations/` as `NNNN_<name>.up.sql` / `.down.sql`. Migrations are embedded via `migrations/embed.go` and applied by `go run ./cmd/ledger migrate up` (`Up` in `internal/migrate`, owner role via `ADMIN_DATABASE_URL`). Tests apply them through `internal/dbtest` into a throwaway schema.
 
 ## Steps
 1. Create a new migration with the next version; never edit an applied one.
