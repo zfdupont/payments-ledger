@@ -12,13 +12,13 @@ Every write route requires an `Idempotency-Key` header. The first successful req
 
 ## How to get to it (user POV)
 
-- HTTP `POST /journal-entries` with or without the `Idempotency-Key` header.
+- HTTP `POST /journal-entries` with a valid `X-API-Key`, with or without the `Idempotency-Key` header.
 
 ## Driving it with vl
 
 Preconditions:
 
-- Baseline run, doctor healthy. Let `B` be the balanced body from `post-journal-entry.md`.
+- Baseline run, doctor healthy. `$V post` sends the `demo` client's API key, so every response below is for client `demo`. Let `B` be the balanced body from `post-journal-entry.md`.
 
 - **Missing key.** Run `$V post idem-nokey - "$B"`. The response is `400` with `{"error":"idempotency_key_required","message":"Idempotency-Key header is required"}`.
 - **Key too long.** Run `$V post idem-longkey "$(printf 'k%.0s' $(seq 256))" "$B"`. The response is `400` with `idempotency_key_invalid`.
@@ -31,6 +31,7 @@ Preconditions:
 ## Gotchas
 
 - The request hash covers method, path and raw body bytes. Reformatting the JSON (spaces, key order) counts as a different request and gives 422, not a replay.
-- Keys are scoped by client id, which is always `anonymous` until auth exists. Every caller shares one key space.
+- Keys are scoped by the authenticated client id. The same `Idempotency-Key` from two clients is two independent records (see `api-keys.md`, `keys-client-scoped`). Within one client the rules above apply.
+- A request without a valid API key is a 401 before the idempotency layer runs, so `idem-key-required` needs a valid key. `$V post` supplies one.
 - Prove a replay with the row count. Two 201 responses alone do not show that nothing was written twice.
 - Concurrent same-key requests are settled by the primary key. To verify that, send both in parallel (`&` plus `wait`). Expect one row and two identical 201 responses.

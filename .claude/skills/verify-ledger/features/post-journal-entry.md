@@ -13,13 +13,13 @@ A client posts a double-entry journal entry to `POST /journal-entries`. A balanc
 
 ## How to get to it (user POV)
 
-- HTTP `POST /journal-entries` with `Content-Type: application/json` and an `Idempotency-Key` header.
+- HTTP `POST /journal-entries` with `Content-Type: application/json`, an `X-API-Key` header and an `Idempotency-Key` header.
 
 ## Driving it with vl
 
 Preconditions:
 
-- Baseline run, doctor healthy. Accounts 1 and 2 exist (`$V sql accts --as svc 'SELECT id,name FROM accounts'`).
+- Baseline run, doctor healthy. `$V post` sends the `demo` client's API key by default. Accounts 1 and 2 exist (`$V sql accts --as svc 'SELECT id,name FROM accounts'`).
 
 - **Post balanced.** Run `$V post je-balanced je-1 '{"description":"sale","lines":[{"account_id":1,"direction":"debit","amount_minor":1250,"currency":"USD"},{"account_id":2,"direction":"credit","amount_minor":1250,"currency":"USD"}]}'`. The response is `HTTP/1.1 201 Created` with body `{"id":N}`.
 - **Read back rows.** Run `$V sql je-balanced-rows --as svc 'SELECT e.id,e.description,l.account_id,l.direction,l.amount_minor,l.currency FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id ORDER BY l.id'`. Two lines for entry N: debit 1250 USD on account 1, credit 1250 USD on account 2.

@@ -1,6 +1,6 @@
 ---
 name: verify-ledger
-description: Launch and drive an isolated payments-ledger instance (Postgres plus the HTTP API for POST /journal-entries, and the `ledger migrate up` CLI) and capture proof. Use when you need to show a ledger, idempotency, migration or DB-invariant change working in the real app rather than only in go test, or to check what the running service actually does.
+description: Launch and drive an isolated payments-ledger instance (Postgres plus the HTTP API for POST /journal-entries, and the `ledger migrate up` and `ledger apikey` CLIs) and capture proof. Use when you need to show a ledger, idempotency, migration or DB-invariant change working in the real app rather than only in go test, or to check what the running service actually does.
 ---
 
 # verify-ledger
@@ -14,9 +14,9 @@ $V --help
 
 ## What the app is today (read this first)
 
-- **Surfaces:** (1) HTTP API: `POST /journal-entries`, the only route. (2) CLI: `ledger migrate up`. (3) Postgres. The DB enforces the ledger rules (balance, append-only, least privilege). Those rules are product behavior, so driving them with SQL as the `ledger_svc` role is a real user path.
-- **No HTTP server yet.** `go run ./cmd/ledger` only prints `payments-ledger`. To drive the API, `vl` runs `serve/main.go`, which is verification scaffolding. It mounts the production router `internal/api.New` unchanged on a real port and logs in as `ledger_svc`. It adds no routes. When `cmd/ledger` gets a serve command, switch `cmd_serve` in `scripts/vl` to it and delete `serve/`.
-- **Not built yet, nothing to verify:** accounts API, outbox/Redpanda, Temporal, ingestion, OAuth2/API keys. All requests use the `anonymous` client id. Redpanda and Temporal from `docker-compose.yml` are not needed.
+- **Surfaces:** (1) HTTP API: `POST /journal-entries`, the only route; every request needs an `X-API-Key` header. (2) CLI: `ledger migrate up` and `ledger apikey create|revoke|list`. (3) Postgres. The DB enforces the ledger rules (balance, append-only, least privilege). Those rules are product behavior, so driving them with SQL as the `ledger_svc` role is a real user path.
+- **No HTTP server yet.** `go run ./cmd/ledger` only prints `payments-ledger`. To drive the API, `vl` runs `serve/main.go`, which is verification scaffolding. It mounts the production router `internal/api.New` with the production `auth.NewAuthenticator` on a real port and logs in as `ledger_svc`. It adds no routes. When `cmd/ledger` gets a serve command, switch `cmd_serve` in `scripts/vl` to it and delete `serve/`.
+- **Not built yet, nothing to verify:** accounts API, outbox/Redpanda, Temporal, ingestion, OAuth2. API keys are built (see `features/api-keys.md`); `vl up` issues one for client `demo` and `vl post` sends it by default. Redpanda and Temporal from `docker-compose.yml` are not needed.
 - **No account API.** `vl seed` inserts accounts as the DB owner.
 
 ## Isolation
@@ -29,9 +29,9 @@ Each run gets its own compose project `ledger-verify-<run-id>` (Postgres only, o
 eval "$($V up | tail -1)"      # exports VL_RUN; takes ~15s
 ```
 
-`up` does these steps in order: `docker compose up --wait`, a real `SELECT 1` over the published port (a healthy container is not proof that it accepts queries), `go build` of `cmd/ledger` and the shim, then the real CLI `ledger migrate up` (which creates the schema and the `ledger_svc` role; output saved as `migrate-up.txt`), `seed`, and `serve`. Ready means the last line `export VL_RUN=...` printed and the log line `serve ready on http://127.0.0.1:<port>`. Readiness is a real POST without a key that returns `400 idempotency_key_required`. It has no side effects.
+`up` does these steps in order: `docker compose up --wait`, a real `SELECT 1` over the published port (a healthy container is not proof that it accepts queries), `go build` of `cmd/ledger` and the shim, then the real CLI `ledger migrate up` (which creates the schema and the `ledger_svc` role; output saved as `migrate-up.txt`), `seed`, the real CLI `ledger apikey create --client demo` (evidence `apikey-create-demo.txt`, key saved in the run dir with a per-run pepper), and `serve`. Ready means the last line `export VL_RUN=...` printed and the log line `serve ready on http://127.0.0.1:<port>`. Readiness is a real POST with the demo API key and no Idempotency-Key that returns `400 idempotency_key_required`. It has no side effects.
 
-`$V up --bare` stops after the build: an empty database with no schema and no server. Use it to drive `migrate` from scratch. Then run `$V migrate`, `$V seed`, `$V serve` yourself.
+`$V up --bare` stops after the build: an empty database with no schema and no server. Use it to drive `migrate` from scratch. Then run `$V migrate`, `$V seed`, `$V apikey apikey-create-demo create demo`, `$V serve` yourself.
 
 `$V env` prints `ADMIN_DATABASE_URL`, `DATABASE_URL` (ledger_svc), `LEDGER_URL` and `VL_EVIDENCE` for ad hoc curl/psql/go test against this run.
 
@@ -41,12 +41,15 @@ eval "$($V up | tail -1)"      # exports VL_RUN; takes ~15s
 $V doctor
 ```
 
-This check is read-only. It checks that the container is healthy, that the port belongs to our container, that the schema is at the latest migration in `migrations/`, that `ledger_svc` can log in, that the serve pid is our binary and owns the HTTP port, that the route answers, and that the binaries were built from HEAD with no changes in `cmd/ internal/ migrations/ go.mod go.sum`. A `WARN` about the build means you edited code after `up`. The instance runs old code, so run `vl down && vl up` before you capture proof. Run doctor first whenever a result looks wrong.
+This check is read-only. It checks that the container is healthy, that the port belongs to our container, that the schema is at the latest migration in `migrations/`, that `ledger_svc` can log in, that the serve pid is our binary and owns the HTTP port, that an unauthenticated request gets 401, that the route answers for the demo key, and that the binaries were built from HEAD with no changes in `cmd/ internal/ migrations/ go.mod go.sum`. A `WARN` about the build means you edited code after `up`. The instance runs old code, so run `vl down && vl up` before you capture proof. Run doctor first whenever a result looks wrong.
 
 ## Drive
 
 ```
-$V post <name> <idempotency-key|-> '<json>'      # or @file.json; "-" sends no key
+$V post [--client <id> | --api-key <key> | --no-api-key] <name> <idempotency-key|-> '<json>'
+                                                 # or @file.json; "-" sends no Idempotency-Key.
+                                                 # sends the latest key of --client (default demo) as X-API-Key
+$V apikey <name> create <client> | list | revoke <prefix>   # the real `ledger apikey` CLI as the owner
 $V sql  <name> [--as owner|svc] '<sql>'          # default owner; svc = the service's role
 $V migrate [<name>]                              # real `ledger migrate up` CLI
 ```
@@ -65,8 +68,9 @@ Seeded accounts are `1 cash`, `2 revenue`, `3 customer:alice`. Feature recipes w
 
 All evidence goes in `.verify/evidence/<run-id>/` (gitignored) and survives `down`:
 
-- `<name>.http.txt`: the request (method, Idempotency-Key, body) followed by the full response (status line, headers, body).
+- `<name>.http.txt`: the request (method, X-API-Key prefix with the secret redacted, Idempotency-Key, body) followed by the full response (status line, headers, body).
 - `<name>.sql.txt`: the role, the query, the output, and the exit code.
+- `apikey-create-demo.txt` and any `vl apikey <name>`: the command, output and exit code. The full key is redacted; it lives only in `.verify/run/<run-id>/keys/` until `down`.
 - `migrate-up.txt` and any `vl migrate <name>`: the command, stdout+stderr, and the exit code. The command line records credentials as placeholders.
 - `seed-accounts.txt`, `serve.log` (copied at `down`), and `index.tsv`, a timestamped log of every step with the git rev.
 

@@ -22,9 +22,13 @@ usage: vl <command> [args]
   doctor                      read-only health check of the current run
   migrate [name]              run the real `ledger migrate up` CLI; evidence <name> (default migrate-up)
   seed                        insert the baseline accounts (idempotent)
-  serve                       start the HTTP shim as ledger_svc (needs migrate first)
-  post <name> <key|-> <body|@file>
-                              POST /journal-entries with Idempotency-Key <key> ("-" sends none)
+  apikey <name> create <client> | list | revoke <prefix>
+                              run the real `ledger apikey` CLI as the owner; evidence <name>.
+                              create saves the key in the run dir (never in evidence) for `post`
+  serve                       start the HTTP shim as ledger_svc (needs migrate and the demo key first)
+  post [--client <id> | --api-key <key> | --no-api-key] <name> <key|-> <body|@file>
+                              POST /journal-entries with Idempotency-Key <key> ("-" sends none).
+                              Sends the latest key issued for --client (default demo) as X-API-Key
   sql <name> [--as owner|svc] <query>
                               run SQL and save the output as evidence (default role: owner)
   env                         print shell exports for the current run (URLs, ports)
@@ -103,6 +107,7 @@ VL_PG_USER=ledger
 VL_PG_DB=ledger
 VL_PG_PASSWORD=$(openssl rand -hex 16)
 VL_SVC_PASSWORD=$(openssl rand -hex 16)
+VL_PEPPER=$(openssl rand -hex 16)
 EOF
   chmod 600 "$RUN_DIR/env"
   # shellcheck disable=SC1091
@@ -133,6 +138,7 @@ EOF
   if [[ $bare == 0 ]]; then
     VL_RUN=$RUN cmd_migrate migrate-up >&2
     VL_RUN=$RUN cmd_seed >&2
+    VL_RUN=$RUN cmd_apikey apikey-create-demo create demo >&2
     VL_RUN=$RUN cmd_serve >&2
   fi
   log "ready. evidence: $EVIDENCE"
@@ -164,6 +170,44 @@ cmd_seed() {
   record seed "accounts cash, revenue, customer:alice"
 }
 
+client_key_file() { echo "$RUN_DIR/keys/$1"; }
+
+# cmd_apikey <name> create <client> | list | revoke <prefix>: the real CLI as
+# the owner. The full key is saved under the run dir for `post` and redacted in
+# the evidence file (the database it opens is thrown away at `down` anyway).
+cmd_apikey() {
+  resolve_run
+  local name=${1:?usage: vl apikey <name> create <client> | list | revoke <prefix>}
+  local sub=${2:?usage: vl apikey <name> create <client> | list | revoke <prefix>}
+  shift 2
+  local out="$EVIDENCE/$name.txt" rc=0 raw args=()
+  case $sub in
+    create) [[ $# == 1 ]] || die "usage: vl apikey <name> create <client>"; args=(create --client "$1") ;;
+    list)   [[ $# == 0 ]] || die "usage: vl apikey <name> list"; args=(list) ;;
+    revoke) [[ $# == 1 ]] || die "usage: vl apikey <name> revoke <prefix>"; args=(revoke "$1") ;;
+    *) die "unknown apikey subcommand: $sub" ;;
+  esac
+  raw=$(ADMIN_DATABASE_URL=$(admin_url) API_KEY_PEPPER=$VL_PEPPER "$RUN_DIR/bin/ledger" apikey "${args[@]}" 2>&1) || rc=$?
+  if [[ $sub == create && $rc == 0 ]]; then
+    local key prefix
+    key=$(printf '%s\n' "$raw" | sed -n 's/^key: //p')
+    prefix=$(printf '%s\n' "$raw" | sed -n 's/^prefix: //p')
+    [[ -n $key && -n $prefix ]] || die "could not read the key from the create output"
+    mkdir -p "$RUN_DIR/keys"
+    (umask 077; printf '%s' "$key" >"$(client_key_file "$1")"; printf '%s' "$key" >"$(client_key_file "$prefix")")
+    raw=$(printf '%s\n' "$raw" | sed "s|^key: .*|key: ${prefix}_<64 hex secret redacted from evidence; saved in the run dir>|")
+  fi
+  {
+    echo "\$ ADMIN_DATABASE_URL=<run owner url> API_KEY_PEPPER=<run pepper> ledger apikey ${args[*]}"
+    echo "--- stdout+stderr"
+    echo "$raw"
+    echo "--- exit code: $rc"
+  } >"$out"
+  record apikey "$name $sub exit=$rc"
+  cat "$out"
+  return "$rc"
+}
+
 port_free() { ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 
 cmd_serve() {
@@ -171,17 +215,19 @@ cmd_serve() {
   if shim_pid_ours; then log "serve already running (pid $(cat "$RUN_DIR/serve.pid"))"; return 0; fi
   local port=18080
   while ! port_free "$port"; do port=$((port + 1)); done
-  DATABASE_URL=$(svc_url) HTTP_ADDR="127.0.0.1:$port" \
+  DATABASE_URL=$(svc_url) API_KEY_PEPPER=$VL_PEPPER HTTP_ADDR="127.0.0.1:$port" \
     nohup "$RUN_DIR/bin/serve" >"$RUN_DIR/serve.log" 2>&1 &
   echo $! >"$RUN_DIR/serve.pid"
   sed -i '' '/^VL_HTTP_PORT=/d' "$RUN_DIR/env" 2>/dev/null || sed -i '/^VL_HTTP_PORT=/d' "$RUN_DIR/env"
   echo "VL_HTTP_PORT=$port" >>"$RUN_DIR/env"
   VL_HTTP_PORT=$port
-  # Ready = a real write route answers. A POST with no Idempotency-Key is
-  # rejected before any transaction, so this probe has no side effects.
+  # Ready = a real write route answers for an authenticated client. A POST
+  # with the demo API key and no Idempotency-Key is rejected before any
+  # transaction, so this probe has no side effects.
+  [[ -f $(client_key_file demo) ]] || die "no demo API key; run: vl apikey apikey-create-demo create demo"
   local i body
   for i in $(seq 1 50); do
-    body=$(curl -sS -X POST "http://127.0.0.1:$port/journal-entries" 2>/dev/null || true)
+    body=$(curl -sS -X POST -H "X-API-Key: $(cat "$(client_key_file demo)")" "http://127.0.0.1:$port/journal-entries" 2>/dev/null || true)
     [[ $body == *idempotency_key_required* ]] && break
     shim_pid_ours || { cat "$RUN_DIR/serve.log" >&2; die "serve exited during startup"; }
     [[ $i == 50 ]] && die "serve did not become ready on 127.0.0.1:$port"
@@ -193,15 +239,30 @@ cmd_serve() {
 
 cmd_post() {
   resolve_run
-  [[ $# == 3 ]] || die "usage: vl post <name> <key|-> <body|@file>"
+  local client=demo apikey="" noauth=0
+  while [[ ${1:-} == --* ]]; do
+    case $1 in
+      --client)     client=${2:?--client needs an id}; shift 2 ;;
+      --api-key)    apikey=${2:?--api-key needs a key}; shift 2 ;;
+      --no-api-key) noauth=1; shift ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  [[ $# == 3 ]] || die "usage: vl post [--client <id> | --api-key <key> | --no-api-key] <name> <key|-> <body|@file>"
   local name=$1 key=$2 body=$3
   [[ $body == @* ]] && body=$(cat "${body#@}")
   [[ -n ${VL_HTTP_PORT:-} ]] || die "serve is not running; run: vl serve"
+  if [[ $noauth == 0 && -z $apikey ]]; then
+    [[ -f $(client_key_file "$client") ]] || die "no API key issued for client $client; run: vl apikey <name> create $client"
+    apikey=$(cat "$(client_key_file "$client")")
+  fi
   local url="http://127.0.0.1:$VL_HTTP_PORT/journal-entries" out="$EVIDENCE/$name.http.txt"
   local hdr=()
-  [[ $key != - ]] && hdr=(-H "Idempotency-Key: $key")
+  [[ $key != - ]] && hdr+=(-H "Idempotency-Key: $key")
+  [[ $noauth == 0 ]] && hdr+=(-H "X-API-Key: $apikey")
   {
     echo "> POST /journal-entries"
+    if [[ $noauth == 1 ]]; then echo "> (no X-API-Key)"; else echo "> X-API-Key: ${apikey:0:20}<secret redacted>"; fi
     [[ $key != - ]] && echo "> Idempotency-Key: $key"
     echo "> Content-Type: application/json"
     echo ">"
@@ -249,8 +310,10 @@ cmd_doctor() {
     check "serve pid $(cat "$RUN_DIR/serve.pid" 2>/dev/null) is our shim binary" shim_pid_ours
     check "127.0.0.1:$VL_HTTP_PORT owned by that pid" \
       "lsof -nP -a -p \$(cat '$RUN_DIR/serve.pid') -iTCP:$VL_HTTP_PORT -sTCP:LISTEN"
-    check "POST /journal-entries answers (400 idempotency_key_required)" \
-      "curl -sS -X POST http://127.0.0.1:$VL_HTTP_PORT/journal-entries | grep -q idempotency_key_required"
+    check "POST /journal-entries without a key is 401 api_key_required" \
+      "curl -sS -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:$VL_HTTP_PORT/journal-entries | grep -qx 401"
+    check "POST /journal-entries with the demo key answers (400 idempotency_key_required)" \
+      "curl -sS -X POST -H \"X-API-Key: \$(cat '$(client_key_file demo)')\" http://127.0.0.1:$VL_HTTP_PORT/journal-entries | grep -q idempotency_key_required"
   else
     echo "--   serve not started (bare run)"
   fi
@@ -298,7 +361,7 @@ cmd_down() {
 
 cmd=${1:-}; [[ $# -gt 0 ]] && shift
 case $cmd in
-  up|doctor|migrate|seed|serve|post|sql|env|evidence|list|down) "cmd_$cmd" "$@" ;;
+  up|doctor|migrate|seed|apikey|serve|post|sql|env|evidence|list|down) "cmd_$cmd" "$@" ;;
   ""|-h|--help|help) usage ;;
   *) usage >&2; exit 2 ;;
 esac

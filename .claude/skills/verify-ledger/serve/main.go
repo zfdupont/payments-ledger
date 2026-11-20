@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zfdupont/payments-ledger/internal/api"
+	"github.com/zfdupont/payments-ledger/internal/auth"
 )
 
 func main() {
@@ -36,7 +37,7 @@ func main() {
 }
 
 func run() error {
-	dbURL, addr := os.Getenv("DATABASE_URL"), os.Getenv("HTTP_ADDR")
+	dbURL, addr, pepper := os.Getenv("DATABASE_URL"), os.Getenv("HTTP_ADDR"), os.Getenv("API_KEY_PEPPER")
 	if dbURL == "" || addr == "" {
 		return errors.New("DATABASE_URL and HTTP_ADDR must be set")
 	}
@@ -52,11 +53,15 @@ func run() error {
 		return fmt.Errorf("ping database: %w", err)
 	}
 
+	authn, err := auth.NewAuthenticator(pool, pepper)
+	if err != nil {
+		return err
+	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	srv := &http.Server{Handler: api.New(pool), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: api.New(pool, authn), ReadHeaderTimeout: 5 * time.Second}
 	fmt.Printf("verify-ledger serve: listening on %s\n", ln.Addr())
 
 	errc := make(chan error, 1)
