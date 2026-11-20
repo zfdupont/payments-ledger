@@ -85,6 +85,11 @@ func coverage(routes []Route, cases map[string]writeCase) (missing, stale []stri
 	return missing, stale
 }
 
+// passThrough is an Authenticator for tests that never serve a request.
+type passThrough struct{}
+
+func (passThrough) Middleware(next http.Handler) http.Handler { return next }
+
 func TestIdempotencyCoverageHelper(t *testing.T) {
 	routes := []Route{{"POST", "/a"}, {"PUT", "/b"}, {"GET", "/c"}}
 	cases := map[string]writeCase{"POST /a": {}, "DELETE /z": {}}
@@ -98,7 +103,7 @@ func TestIdempotencyCoverageHelper(t *testing.T) {
 }
 
 func TestWriteRoutesCovered(t *testing.T) {
-	missing, stale := coverage(New(nil).Routes(), writeCases)
+	missing, stale := coverage(New(nil, passThrough{}).Routes(), writeCases)
 	for _, k := range missing {
 		t.Errorf("write route %s has no idempotency test case", k)
 	}
@@ -116,9 +121,13 @@ func randomKey(t *testing.T) string {
 	return hex.EncodeToString(b)
 }
 
-// do sends one request through h. An empty key sends no Idempotency-Key header.
-func do(h http.Handler, method, path, key string, body []byte) *httptest.ResponseRecorder {
+// do sends one request through h. An empty apiKey sends no X-API-Key header
+// and an empty key sends no Idempotency-Key header.
+func do(h http.Handler, apiKey, method, path, key string, body []byte) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	if apiKey != "" {
+		req.Header.Set("X-API-Key", apiKey)
+	}
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
 	}
@@ -134,7 +143,7 @@ const (
 
 func TestWriteRoutesIdempotent(t *testing.T) {
 	conn := connect(t)
-	router := New(conn)
+	router, apiKey := newRouter(t, conn)
 
 	for _, route := range router.Routes() {
 		if !isWriteMethod(route.Method) {
@@ -161,14 +170,14 @@ func TestWriteRoutesIdempotent(t *testing.T) {
 			}
 
 			// (c) missing key
-			rec := do(router, route.Method, route.Path, "", body)
+			rec := do(router, apiKey, route.Method, route.Path, "", body)
 			if rec.Code != http.StatusBadRequest || rec.Body.String() != keyRequiredJSON {
 				t.Errorf("no key: got %d %s", rec.Code, rec.Body.String())
 			}
 			assertCounts("no key", ledger0, idem0)
 
 			// first request
-			first := do(router, route.Method, route.Path, key, body)
+			first := do(router, apiKey, route.Method, route.Path, key, body)
 			if first.Code != tc.wantStatus {
 				t.Fatalf("first: status %d, want %d; body %s", first.Code, tc.wantStatus, first.Body.String())
 			}
@@ -182,7 +191,7 @@ func TestWriteRoutesIdempotent(t *testing.T) {
 
 			checkReplay := func(step string) {
 				t.Helper()
-				rec := do(router, route.Method, route.Path, key, body)
+				rec := do(router, apiKey, route.Method, route.Path, key, body)
 				if rec.Code != first.Code || !bytes.Equal(rec.Body.Bytes(), first.Body.Bytes()) {
 					t.Errorf("%s: got %d %q, want %d %q", step, rec.Code, rec.Body.Bytes(), first.Code, first.Body.Bytes())
 				}
@@ -193,7 +202,7 @@ func TestWriteRoutesIdempotent(t *testing.T) {
 			checkReplay("replay")
 
 			// (b) same key, different body
-			rec = do(router, route.Method, route.Path, key, tc.otherBody(t, conn))
+			rec = do(router, apiKey, route.Method, route.Path, key, tc.otherBody(t, conn))
 			if rec.Code != http.StatusUnprocessableEntity || rec.Body.String() != keyReusedJSON {
 				t.Errorf("reused key: got %d %s", rec.Code, rec.Body.String())
 			}

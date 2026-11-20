@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	usage = "usage: ledger [migrate up]"
+	usage = "usage: ledger [migrate up | apikey create|revoke|list]"
 
 	// appRole is the NOLOGIN group role created by migration 0005; svcRole is
 	// the LOGIN role the service connects as.
@@ -35,6 +35,9 @@ func runCommand(w io.Writer, args []string, getenv func(string) string) error {
 	}
 	if len(args) == 2 && args[0] == "migrate" && args[1] == "up" {
 		return migrateUp(w, getenv("ADMIN_DATABASE_URL"), svcRole, getenv("LEDGER_SVC_PASSWORD"))
+	}
+	if len(args) > 0 && args[0] == "apikey" {
+		return apikey(w, args[1:], getenv)
 	}
 	return errors.New(usage)
 }

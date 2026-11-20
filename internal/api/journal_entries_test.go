@@ -26,10 +26,10 @@ func decodeErr(t *testing.T, raw []byte) errBody {
 
 func TestPostJournalEntryCreatesRows(t *testing.T) {
 	conn := connect(t)
-	router := New(conn)
+	router, apiKey := newRouter(t, conn)
 	body := journalBody(t, conn, 1000)
 
-	rec := do(router, http.MethodPost, "/journal-entries", randomKey(t), body)
+	rec := do(router, apiKey, http.MethodPost, "/journal-entries", randomKey(t), body)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status %d, body %s", rec.Code, rec.Body.String())
 	}
@@ -78,7 +78,7 @@ func TestPostJournalEntryCreatesRows(t *testing.T) {
 
 func TestPostJournalEntryUnbalanced(t *testing.T) {
 	conn := connect(t)
-	router := New(conn)
+	router, apiKey := newRouter(t, conn)
 	good := journalBody(t, conn, 1000)
 	bad := []byte(strings.Replace(string(good), `"amount_minor":1000,"currency":"USD"}]`, `"amount_minor":999,"currency":"USD"}]`, 1))
 	if string(bad) == string(good) {
@@ -87,7 +87,7 @@ func TestPostJournalEntryUnbalanced(t *testing.T) {
 	key := randomKey(t)
 	l0, i0 := ledgerRows(t, conn), idempotencyRows(t, conn)
 
-	rec := do(router, http.MethodPost, "/journal-entries", key, bad)
+	rec := do(router, apiKey, http.MethodPost, "/journal-entries", key, bad)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status %d, body %s", rec.Code, rec.Body.String())
 	}
@@ -100,7 +100,7 @@ func TestPostJournalEntryUnbalanced(t *testing.T) {
 			l0, ledgerRows(t, conn), i0, idempotencyRows(t, conn))
 	}
 
-	rec = do(router, http.MethodPost, "/journal-entries", key, good)
+	rec = do(router, apiKey, http.MethodPost, "/journal-entries", key, good)
 	if rec.Code != http.StatusCreated {
 		t.Errorf("retry with balanced body: status %d, body %s", rec.Code, rec.Body.String())
 	}
@@ -108,11 +108,11 @@ func TestPostJournalEntryUnbalanced(t *testing.T) {
 
 func TestPostJournalEntryUnknownAccount(t *testing.T) {
 	conn := connect(t)
-	router := New(conn)
+	router, apiKey := newRouter(t, conn)
 	body := []byte(`{"lines":[{"account_id":999999,"direction":"debit","amount_minor":5,"currency":"USD"},{"account_id":999999,"direction":"credit","amount_minor":5,"currency":"USD"}]}`)
 	l0, i0 := ledgerRows(t, conn), idempotencyRows(t, conn)
 
-	rec := do(router, http.MethodPost, "/journal-entries", randomKey(t), body)
+	rec := do(router, apiKey, http.MethodPost, "/journal-entries", randomKey(t), body)
 	e := decodeErr(t, rec.Body.Bytes())
 	if rec.Code != http.StatusUnprocessableEntity || e.Error != "constraint_violation" || e.Message != "request violates a database constraint" {
 		t.Errorf("got %d %+v", rec.Code, e)
@@ -124,7 +124,7 @@ func TestPostJournalEntryUnknownAccount(t *testing.T) {
 
 func TestPostJournalEntryInvalidBody(t *testing.T) {
 	conn := connect(t)
-	router := New(conn)
+	router, apiKey := newRouter(t, conn)
 	good := string(journalBody(t, conn, 1000))
 	cases := map[string]string{
 		"fractional amount": strings.Replace(good, `"amount_minor":1000`, `"amount_minor":10.5`, 1),
@@ -138,7 +138,7 @@ func TestPostJournalEntryInvalidBody(t *testing.T) {
 				t.Fatal("failed to build body")
 			}
 			l0, i0 := ledgerRows(t, conn), idempotencyRows(t, conn)
-			rec := do(router, http.MethodPost, "/journal-entries", randomKey(t), []byte(body))
+			rec := do(router, apiKey, http.MethodPost, "/journal-entries", randomKey(t), []byte(body))
 			want := `{"error":"invalid_body","message":"request body is not a valid journal entry"}`
 			if rec.Code != http.StatusBadRequest || rec.Body.String() != want {
 				t.Errorf("got %d %s", rec.Code, rec.Body.String())
@@ -152,10 +152,10 @@ func TestPostJournalEntryInvalidBody(t *testing.T) {
 
 func TestPostJournalEntryKeyTooLong(t *testing.T) {
 	conn := connect(t)
-	router := New(conn)
+	router, apiKey := newRouter(t, conn)
 	l0, i0 := ledgerRows(t, conn), idempotencyRows(t, conn)
 
-	rec := do(router, http.MethodPost, "/journal-entries", strings.Repeat("k", 256), journalBody(t, conn, 1000))
+	rec := do(router, apiKey, http.MethodPost, "/journal-entries", strings.Repeat("k", 256), journalBody(t, conn, 1000))
 	want := `{"error":"idempotency_key_invalid","message":"Idempotency-Key must be at most 255 bytes"}`
 	if rec.Code != http.StatusBadRequest || rec.Body.String() != want {
 		t.Errorf("got %d %s", rec.Code, rec.Body.String())

@@ -6,12 +6,12 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 - A run started with `eval "$(.claude/skills/verify-ledger/scripts/vl up | tail -1)"` from the repo root, so `VL_RUN` is set.
 - `vl doctor` prints `doctor: healthy` and `binaries built from HEAD ..., clean`.
-- Seeded accounts: `1 cash`, `2 revenue`, `3 customer:alice`. No journal entries, no idempotency keys.
+- Seeded accounts: `1 cash`, `2 revenue`, `3 customer:alice`. One API key for client `demo` (see `$V apikey list`). No journal entries, no idempotency keys.
 - Never drive the developer's `payments-ledger` compose stack or `.env` credentials.
 
 ## Driving conventions
 
-- `V=.claude/skills/verify-ledger/scripts/vl`. Every recipe uses `$V post`, `$V sql` and `$V migrate`.
+- `V=.claude/skills/verify-ledger/scripts/vl`. Every recipe uses `$V post`, `$V sql`, `$V migrate` and `$V apikey`. `$V post` sends the API key of client `demo` (issued by `vl up`) unless you pass `--client <id>`, `--api-key <key>` or `--no-api-key`.
 - Use a new Idempotency-Key per recipe step unless the step is a replay. Keys persist for the life of the run.
 - Entry ids come from a sequence. Read them from the 201 body. Do not assume `1`. Failed requests consume ids too.
 - Read back with `--as svc` to show what the service role sees.
@@ -33,5 +33,6 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 - [Post a journal entry](./post-journal-entry.md): balanced posts over HTTP, plus every rejection (unbalanced, no lines, unknown account, malformed body).
 - [Idempotent writes](./idempotency.md): Idempotency-Key required, replay returns the original response, key reuse with a different body is refused.
+- [API keys](./api-keys.md): `ledger apikey create/list/revoke`, `X-API-Key` authentication with 401 for missing, malformed, unknown and revoked keys, and idempotency keys scoped per client.
 - [Append-only ledger](./append-only.md): committed ledger rows cannot be updated, deleted or truncated by the service or the owner.
 - [Migrate up](./migrate-up.md): the `ledger migrate up` CLI from an empty database, re-run as a no-op, plus service role setup.
