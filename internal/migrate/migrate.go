@@ -50,7 +50,7 @@ func Up(url string) (Result, error) {
 		_ = drv.Close()
 		return Result{}, fmt.Errorf("create migrator: %w", err)
 	}
-	defer m.Close()
+	defer func() { _, _ = m.Close() }()
 
 	changed := true
 	if err := m.Up(); err != nil {
