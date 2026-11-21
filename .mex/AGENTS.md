@@ -17,7 +17,7 @@ A Go double-entry payments ledger over Postgres with idempotent writes, a transa
 - Money is integer minor units plus currency code; never floats
 
 ## Commands
-- Infra: `docker compose up -d --wait` (Postgres 5432, Redpanda 9092, Temporal 7233 + UI 8233, all on 127.0.0.1)
+- Infra: `docker compose up -d --wait` (Postgres 5432, Redpanda 9092, Temporal 7233 + UI 8233, mock OAuth2 issuer 8081, all on 127.0.0.1)
 - Run: `go run ./cmd/ledger` (placeholder; prints `payments-ledger`)
 - Migrate: `go run ./cmd/ledger migrate up` (needs `ADMIN_DATABASE_URL` and `LEDGER_SVC_PASSWORD`)
 - API keys: `go run ./cmd/ledger apikey create --client <id> | revoke <prefix> | list` (owner `ADMIN_DATABASE_URL`; needs a real `API_KEY_PEPPER`)

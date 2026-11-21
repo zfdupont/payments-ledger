@@ -1,5 +1,7 @@
-// Package auth issues, stores and checks API keys, and authenticates HTTP
-// requests with them.
+// Package auth issues, stores and checks API keys, validates OAuth2 bearer
+// tokens, and authenticates HTTP requests with either (see Authenticator).
+// Both resolve to one client id namespace: the api_keys client id or the
+// token's sub claim.
 //
 // A key looks like plk_<16 hex>_<64 hex>. The part before the last
 // underscore (plk_<16 hex>) is the prefix: public, unique, and the lookup

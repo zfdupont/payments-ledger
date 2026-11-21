@@ -55,7 +55,23 @@ mex:
 2. `docker compose up -d --wait` (Postgres, Redpanda, Temporal dev server; `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` must match `ADMIN_DATABASE_URL`)
 3. `go run ./cmd/ledger migrate up` -- applies migrations as the owner (`ADMIN_DATABASE_URL`), prints the version, and ensures the `ledger_svc` login role (member of `ledger_app`, SELECT and INSERT only) with the password from `LEDGER_SVC_PASSWORD`. `DATABASE_URL` uses `ledger_svc`; `ADMIN_DATABASE_URL` uses the owner
 4. Issue an API key: `API_KEY_PEPPER=<secret> go run ./cmd/ledger apikey create --client <id>` prints the full key once (stores only its prefix and peppered hash). Also `apikey revoke <prefix>` and `apikey list` (never prints secrets). All use the owner `ADMIN_DATABASE_URL` and refuse to run when `API_KEY_PEPPER` is empty or `changeme`
-5. Run the service [TO BE DETERMINED: command]
+5. Get an OAuth2 access token from the mock issuer (see "OAuth2 token from the mock issuer" below)
+6. Run the service [TO BE DETERMINED: command]
+
+## OAuth2 token from the mock issuer
+`docker compose up -d --wait` also starts `mock-oauth2` (navikt/mock-oauth2-server) on `127.0.0.1:8081`. Its issuer id is `default`, so the issuer URL (`OAUTH_ISSUER_URL`) is `http://localhost:8081/default`, discovery is at `/default/.well-known/openid-configuration`, and the token endpoint is `/default/token`. Fetch a client-credentials token:
+```
+curl -s -X POST localhost:8081/default/token \
+  -d grant_type=client_credentials -d client_id=demo -d client_secret=anything \
+  -d scope=payments-ledger
+```
+The response is JSON with an RS256 `access_token`. The mock sets `sub` to the `client_id` (this becomes the ledger client id, the same namespace as API keys) and `aud` to the `scope` you send, so `scope=payments-ledger` (`OAUTH_AUDIENCE`) is required: without it `aud` is `default` and the ledger rejects the token. The mock accepts any `client_secret`. Inspect the claims with:
+```
+curl -s -X POST localhost:8081/default/token -d grant_type=client_credentials -d client_id=demo \
+  -d client_secret=anything -d scope=payments-ledger \
+  | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p' | cut -d. -f2 | base64 -d
+```
+Send the token as `Authorization: Bearer <access_token>`. Send it or `X-API-Key`, not both (401 `credentials_conflict`).
 
 ## Environment Variables
 - `DATABASE_URL` (required) -- service connection as the least-privilege `ledger_svc` role
@@ -65,14 +81,14 @@ mex:
 - `KAFKA_BROKERS` (required) -- Redpanda brokers
 - `OUTBOX_TOPIC` (required) -- topic the outbox relay publishes to
 - `TEMPORAL_HOST`, `TEMPORAL_NAMESPACE`, `TEMPORAL_TASK_QUEUE` (required) -- Temporal connection
-- `OAUTH_ISSUER_URL`, `OAUTH_AUDIENCE` (required) -- token validation
+- `OAUTH_ISSUER_URL` (required; `http://localhost:8081/default` for the compose mock issuer, matched exactly against the token `iss` and used for OIDC discovery), `OAUTH_AUDIENCE` (required; `payments-ledger`, must be in the token `aud`) -- bearer token validation
 - `API_KEY_PEPPER` (required for `ledger apikey` and the authenticator) -- secret mixed into API key hashes; must not be empty or `changeme`
 - `INGEST_API_BASE_URL`, `INGEST_API_TOKEN` (required for ingestion) -- external API
 - `INGEST_RATE_LIMIT_RPS` (optional) -- client-side rate limit
 - `HTTP_ADDR` (optional) -- listen address
 
 ## Common Commands
-- `docker compose up -d --wait` -- start local infra; `docker compose down -v` to reset
+- `docker compose up -d --wait` -- start local infra (including the mock OAuth2 issuer on 8081); `docker compose down -v` to reset
 - `go run ./cmd/ledger` -- run the (placeholder) service
 - `go test ./...` -- run tests
 - `go vet ./...` -- vet

@@ -15,6 +15,9 @@ import (
 const (
 	requiredJSON = `{"error":"api_key_required","message":"X-API-Key header is required"}`
 	invalidJSON  = `{"error":"api_key_invalid","message":"API key is invalid"}`
+
+	tokenInvalidJSON = `{"error":"token_invalid","message":"bearer token is invalid"}`
+	conflictJSON     = `{"error":"credentials_conflict","message":"send either an Authorization: Bearer token or an X-API-Key header, not both"}`
 )
 
 // newTestAuth returns a migrated connection and an Authenticator over it.
@@ -99,7 +102,7 @@ func TestMiddlewareRejects(t *testing.T) {
 		{"wrong secret", keyHeader(wrongSecret), invalidJSON},
 		{"revoked", keyHeader(revoked.Full), invalidJSON},
 		{"duplicate header", keyHeader(valid.Full, valid.Full), invalidJSON},
-		{"wrong header name", map[string][]string{"Authorization": {valid.Full}}, requiredJSON},
+		{"key in the Authorization header", map[string][]string{"Authorization": {valid.Full}}, tokenInvalidJSON},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

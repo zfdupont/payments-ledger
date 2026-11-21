@@ -41,15 +41,24 @@ type KeyInfo struct {
 	RevokedAt *time.Time
 }
 
-// Create issues a key for clientID and stores its prefix and peppered hash.
-func Create(ctx context.Context, db Admin, pepper []byte, clientID string) (IssuedKey, error) {
+// checkClientID enforces the one client-id namespace shared by API keys (the
+// id given to Create) and bearer tokens (the sub claim).
+func checkClientID(clientID string) error {
 	if clientID == "" || len(clientID) > maxClientIDBytes {
-		return IssuedKey{}, fmt.Errorf("client id must be 1 to %d bytes", maxClientIDBytes)
+		return fmt.Errorf("client id must be 1 to %d bytes", maxClientIDBytes)
 	}
 	for _, r := range clientID {
 		if unicode.IsControl(r) {
-			return IssuedKey{}, errors.New("client id must not contain control characters")
+			return errors.New("client id must not contain control characters")
 		}
+	}
+	return nil
+}
+
+// Create issues a key for clientID and stores its prefix and peppered hash.
+func Create(ctx context.Context, db Admin, pepper []byte, clientID string) (IssuedKey, error) {
+	if err := checkClientID(clientID); err != nil {
+		return IssuedKey{}, err
 	}
 	// A prefix collision is astronomically unlikely (64 random bits); retry
 	// a few times anyway so it can never surface as a failed issuance.
