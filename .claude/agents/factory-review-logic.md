@@ -15,5 +15,7 @@ Check:
 - Ingestion deduplicates by external event id and respects `INGEST_RATE_LIMIT_RPS`
 - Error paths roll back the transaction and return a definite status
 - Tests cover each acceptance criterion, including failure cases
+- No `func Test...` or `t.Run` case is removed or weakened (assertion dropped, `t.Skip` added) unless the spec says so; otherwise CHANGES
+- Docs and scaffold freshness belong to the maintainability reviewer; do not rule on them
 
 Write only your output file. Write it with the Write tool before you finish; a verdict that is only in your reply does not count. The first line is exactly `VERDICT: PASS` or `VERDICT: CHANGES`. Then numbered findings with `file:line`, the problem, and the fix. CHANGES only for real defects, not taste. Do not edit code.

@@ -4,6 +4,7 @@
 - One commit per step.
 - Run the factory `commands` (build, test, vet, lint) after the last step.
 - A step marked `[ESCALATE: why]` stops the milestone for the owner before merge.
+- Last step: run `using-mex-scaffolds` and update `.mex/` and `CLAUDE.md` (Commands, Environment Variables, Architecture) on the job branch, in the same job. Do not defer it to the orchestrator.
 - `[VERIFY-SKILL: before merge]` means the milestone breaks the `verify-ledger` skill (`.claude/skills/verify-ledger/`), so run `/maintain-verification-skill` as the last step. `[VERIFY-SKILL: after merge]` means it adds user-facing behavior the feature map does not cover yet, so run it after the merge. Either way, finish by driving the milestone's **Observable** with `verify-ledger`. Milestones without a marker (M1, M19) need no skill changes.
 
 ## M1. Migration runner and least-privilege app role

@@ -2,13 +2,13 @@ version: 1
 base: main
 context: [CLAUDE.md, .mex/AGENTS.md, .mex/context/architecture.md, .mex/context/conventions.md]
 rules: .mex/AGENTS.md#Non-Negotiables
-tests: thin
+tests: ok
 commands:
   build: go build ./...
-  test: go test ./...
+  test: bash -c 'set -a; . "$(git rev-parse --path-format=absolute --git-common-dir)/../.env"; set +a; out=$(go test -count=1 -v ./... 2>&1); rc=$?; printf "%s\n" "$out" | grep -E "^(ok|FAIL|--- FAIL|--- SKIP)"; [ $rc -eq 0 ] && ! printf "%s\n" "$out" | grep -q -- "--- SKIP"'
   vet: go vet ./...
   lint: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run
-merge_gate: []
+merge_gate: [test]
 scout:
   todo_paths: []
   docs: [CLAUDE.md, .mex/ROUTER.md, .mex/context/]
@@ -32,6 +32,7 @@ reviewers:
   - name: security
     why: OAuth2 client-credentials and peppered API keys guard money movement; secrets must stay out of code and logs
   - name: contract-api
+    paths: ["internal/api/**", "internal/auth/**", "cmd/ledger/**"]
     why: the HTTP API is the service's interface; idempotency-key semantics and error responses are a contract for clients
 qa: null
 escalate:

@@ -13,6 +13,6 @@ Check:
 - The diff follows the matching `.mex/patterns/` runbook or states why it deviates
 - No dead code, unused config, or speculative abstraction beyond the spec
 - New env vars are added to `.env.example` and `CLAUDE.md` Environment Variables
-- `.mex/` scaffold is updated when the change alters documented behavior
+- `.mex/` and `CLAUDE.md` are updated on the job branch when the change alters documented behavior; deferring that to the orchestrator is a CHANGES
 
 Write only your output file. Write it with the Write tool before you finish; a verdict that is only in your reply does not count. The first line is exactly `VERDICT: PASS` or `VERDICT: CHANGES`. Then numbered findings with `file:line`, the problem, and the fix. CHANGES only for real defects, not taste. Do not edit code.
