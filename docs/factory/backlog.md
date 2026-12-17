@@ -53,3 +53,16 @@
 - [ ] Add a comment to `migrations/0004_function_search_path.up.sql` noting that `0006_function_search_path_pg_temp.up.sql` re-pins both trigger functions with `pg_temp` last.
 - [ ] Add an `internal/api` test that runs `POST /journal-entries` and its idempotent replay connected as `ledger_svc` (a `ledger_app` member), so the HTTP write path is proven under the least-privilege role.
 - [ ] Add a migration that runs `REVOKE TEMPORARY ON DATABASE` from PUBLIC (and grants it back only to roles that need it) as defense in depth alongside the `pg_temp`-last pin from migration 0006.
+
+## Follow-ups from job 009-m3-oauth2
+
+- [ ] In `internal/auth/token.go`, gate the nil-keys (cold start) discovery retry on `jwksMinRefetch` after a first failed attempt, so a down issuer is not re-queried serially by every request; fix the comment to match, with a test.
+- [ ] In `internal/auth/token.go`, track the last successful JWKS fetch separately from `fetchedAt` and bound how long stale keys stay trusted after a failed refresh; do not record `fetchedAt` when the request context was cancelled mid-fetch.
+- [ ] Clamp `numericDate` in `internal/auth/token.go` so an absurdly large `exp`/`nbf` cannot overflow `int64`, with a test.
+- [ ] When wiring bearer auth into `ledger serve`, pass `auth.WithBearer` with a validator from `OAUTH_ISSUER_URL`/`OAUTH_AUDIENCE`, require https for the issuer except localhost, and fail startup on an empty `OAUTH_AUDIENCE`.
+- [ ] Pin the `mock-oauth2` image in `docker-compose.yml` by digest instead of tag.
+- [ ] Add a `WWW-Authenticate` header (`Bearer` and the API-key scheme) to the 401 responses written by `internal/auth/middleware.go`.
+- [ ] Update the `api_key_required` message text in `internal/auth/middleware.go` to mention a bearer token, keeping the code unchanged.
+- [ ] Add an `internal/api` test that sends a bearer token through `api.New` and `POST /journal-entries` and asserts the token `sub` scopes the idempotency record.
+- [ ] Add `.mex/context/decisions.md` entries for the mock-oauth2-server choice and stdlib-only RS256 validation.
+- [ ] M3 `[VERIFY-SKILL: after merge]`: run `/maintain-verification-skill` to add the mock issuer to `.claude/skills/verify-ledger/compose.verify.yml`, a bearer-token mode to `vl post`, and an `oauth2` feature file (valid token, wrong audience, expired, both credentials sent); then drive the M3 Observable with `verify-ledger`.

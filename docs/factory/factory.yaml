@@ -7,7 +7,6 @@ commands:
   build: go build ./...
   test: bash -c 'set -a; . "$(git rev-parse --path-format=absolute --git-common-dir)/../.env"; set +a; out=$(go test -count=1 -v ./... 2>&1); rc=$?; printf "%s\n" "$out" | grep -E "^(ok|FAIL|--- FAIL|--- SKIP)"; [ $rc -eq 0 ] && ! printf "%s\n" "$out" | grep -q -- "--- SKIP"'
   vet: go vet ./...
-  lint: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run
 merge_gate: [test]
 scout:
   todo_paths: []
@@ -34,8 +33,11 @@ reviewers:
   - name: contract-api
     paths: ["internal/api/**", "internal/auth/**", "cmd/ledger/**"]
     why: the HTTP API is the service's interface; idempotency-key semantics and error responses are a contract for clients
-qa: null
+qa:
+  agent: factory-qa
+  paths: ["cmd/**", "internal/api/**", "internal/auth/**", "migrations/**", ".claude/skills/verify-ledger/**"]
 escalate:
+  - {when: adds a dependency or changes the build toolchain, paths: [go.mod, go.sum, .github/workflows/ci.yml, .golangci.yml]}
   - deletes tests
 lanes:
   trivial: {paths: ["*.md", ".mex/**"], max_changed_lines: 40, skip: [spec]}

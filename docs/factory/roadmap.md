@@ -5,7 +5,7 @@
 
 - [x] M1 Migration runner and least-privilege app role
 - [x] M2 API keys: CLI issuance and authentication
-- [ ] M3 OAuth2 client credentials with a mock issuer
+- [x] M3 OAuth2 client credentials with a mock issuer
 - [ ] M4 Per-account permissions and serving from cmd/ledger
 
 ## Accounts, transfers and balances through the API
